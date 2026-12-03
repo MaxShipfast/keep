@@ -8,6 +8,12 @@ const S = 1024;
 
 // Sampled from the original icon: navy #0E1728 → #0B101B → #080B12.
 const NAVY_BG = `radial-gradient(72% 72% at 50% 46%, #142444 0%, #0E1728 38%, #0B101B 70%, #080B12 100%)`;
+const LIGHT_BG = {
+  A: `radial-gradient(75% 75% at 50% 42%, #FFFFFF 0%, #FAFCFF 45%, #EAF0FF 100%)`,
+  B: `linear-gradient(180deg, #F7FAFF 0%, #E9F0FF 55%, #D9E5FF 100%)`,
+  C: `#FFFFFF`,
+  D: `radial-gradient(80% 80% at 50% 45%, #FFFFFF 0%, #F5F7FB 60%, #ECF0F7 100%)`,
+};
 
 const defs = `
   <!-- Original flame ramp: #94B8FF tips → #407DFF → #2F58DA base. -->
@@ -24,15 +30,17 @@ const defs = `
   <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#F2F5FA"/><stop offset="0.5" stop-color="#AEB9CB"/><stop offset="1" stop-color="#6A768C"/></linearGradient>
   <filter id="drop" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000000" flood-opacity="0.55"/></filter>
-  <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="60"/></filter>`;
+  <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="60"/></filter>
+  <!-- Light backgrounds: a soft blue-grey shadow instead of the black one. -->
+  <filter id="dropSoft" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#1D3B8F" flood-opacity="0.22"/></filter>`;
 
 const flame = (core) => `
   <path d="M300 748 C148 748 52 640 52 500 C52 402 98 330 150 268 C162 332 196 372 238 390 C214 282 256 150 352 40 C368 150 420 214 462 262 C470 228 474 196 470 162 C530 238 552 368 552 500 C552 642 452 748 300 748 Z" fill="url(#flameOut)"/>
   <path d="M300 740 C206 740 148 676 148 590 C148 520 188 468 232 424 C240 470 262 498 292 510 C284 446 306 380 352 322 C372 392 424 440 446 512 C460 560 456 610 440 650 C416 708 364 740 300 740 Z" fill="url(#${core})"/>
   <ellipse cx="116" cy="548" rx="22" ry="66" transform="rotate(-10 116 548)" fill="#FFFFFF" opacity="0.30"/>
   <ellipse cx="330" cy="150" rx="12" ry="42" transform="rotate(22 330 150)" fill="#FFFFFF" opacity="0.36"/>`;
-const flameAt = (x, y, s, core) => `<g filter="url(#drop)"><g transform="translate(${x} ${y}) scale(${s}) translate(-300 -748)">${flame(core)}</g></g>`;
-const glow = (x, y, s) => `<g opacity="0.6" filter="url(#glow)"><ellipse cx="${x}" cy="${y - 330 * s}" rx="${270 * s}" ry="${350 * s}" fill="#3D7BFF"/></g>`;
+const flameAt = (x, y, s, core, shadow = 'drop') => `<g filter="url(#${shadow})"><g transform="translate(${x} ${y}) scale(${s}) translate(-300 -748)">${flame(core)}</g></g>`;
+const glow = (x, y, s, opacity = 0.6) => `<g opacity="${opacity}" filter="url(#glow)"><ellipse cx="${x}" cy="${y - 330 * s}" rx="${270 * s}" ry="${350 * s}" fill="#3D7BFF"/></g>`;
 
 // Dumbbell with plates in `plate` fill and a faint blue rim so it separates from the navy.
 const dumbbell = (plate, back) => `
@@ -63,6 +71,19 @@ const options = {
   // FLAME: the flame alone, larger and optically centred (flames carry their weight low).
   FLAME: { bg: NAVY_BG, svg: glow(512, 850, 0.92) + flameAt(512, 850, 0.92, 'flameIn') },
   FLAME_fg: { bg: 'transparent', svg: `<g transform="translate(512 512) scale(0.7) translate(-512 -512)">${flameAt(512, 850, 0.92, 'flameIn')}</g>` },
+  // Light versions for the light app theme: the same flame, a soft shadow, a lighter glow.
+  // LIGHT_A: soft white with a gentle blue glow.
+  LIGHT_A: { bg: LIGHT_BG.A, svg: glow(512, 850, 0.92, 0.32) + flameAt(512, 850, 0.92, 'flameIn', 'dropSoft') },
+  // LIGHT_B: pale blue, darker toward the bottom.
+  LIGHT_B: { bg: LIGHT_BG.B, svg: glow(512, 850, 0.92, 0.26) + flameAt(512, 850, 0.92, 'flameIn', 'dropSoft') },
+  // LIGHT_C: plain white, no glow.
+  LIGHT_C: { bg: LIGHT_BG.C, svg: flameAt(512, 850, 0.92, 'flameIn', 'dropSoft') },
+  // LIGHT_D: the app's own light background (#F5F7FB) with a wider halo.
+  LIGHT_D: { bg: LIGHT_BG.D, svg: glow(512, 850, 1.05, 0.22) + flameAt(512, 850, 0.92, 'flameIn', 'dropSoft') },
+  LIGHT_A_bg: { bg: LIGHT_BG.A, svg: '' },
+  LIGHT_B_bg: { bg: LIGHT_BG.B, svg: '' },
+  LIGHT_C_bg: { bg: LIGHT_BG.C, svg: '' },
+  LIGHT_D_bg: { bg: LIGHT_BG.D, svg: '' },
 };
 
 const only = process.argv[2]?.split(',');

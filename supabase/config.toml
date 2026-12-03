@@ -233,25 +233,26 @@ otp_length = 6
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 3600
 
-# Free projects can't change email templates until a custom SMTP sender is set up. Uncomment these
-# together with [auth.email.smtp] when email sign-in is turned on (EXPO_PUBLIC_EMAIL_SIGNIN=1).
-# [auth.email.template.magic_link]
-# subject = "Your Keep sign-in code"
-# content_path = "./supabase/templates/code.html"
-#
-# [auth.email.template.confirmation]
-# subject = "Your Keep sign-in code"
-# content_path = "./supabase/templates/code.html"
+# The emails show a 6-digit code, since the app has no deep links for email. The hosted project has
+# the same subjects and templates, set through the Management API once custom SMTP was on.
+[auth.email.template.recovery]
+subject = "Your Keep password reset code"
+content_path = "./supabase/templates/recovery.html"
 
-# Use a production-ready SMTP server
+[auth.email.template.confirmation]
+subject = "Your Keep confirmation code"
+content_path = "./supabase/templates/confirmation.html"
+
+# The hosted project sends through Resend from the verified domain keepglp1.com; its API key
+# lives only in the Supabase dashboard. Left commented so local runs keep using the test inbox.
 # [auth.email.smtp]
 # enabled = true
-# host = "smtp.sendgrid.net"
-# port = 587
-# user = "apikey"
-# pass = "env(SENDGRID_API_KEY)"
-# admin_email = "admin@email.com"
-# sender_name = "Admin"
+# host = "smtp.resend.com"
+# port = 465
+# user = "resend"
+# pass = "env(RESEND_API_KEY)"
+# admin_email = "no-reply@keepglp1.com"
+# sender_name = "Keep"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]

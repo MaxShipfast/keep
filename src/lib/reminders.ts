@@ -2,6 +2,8 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useStore, floorG, proteinOn, currentStreak } from '../store';
 import { dateKey, weekdayMon0, DAY_FULL } from './dates';
+import { nextCheckDate } from './muscleCheck';
+import { PILL_WAIT_MIN, pillHasWait } from './meds';
 
 /**
  * Local reminders, scheduled on the phone (no push server, no APNs capability needed). A rolling
@@ -77,7 +79,7 @@ async function buildSchedule(): Promise<void> {
 export type ReminderJob = { when: Date; title: string; body: string };
 type ReminderState = Pick<
   ReturnType<typeof useStore.getState>,
-  'profile' | 'mealsByDate' | 'trialEndsAt'
+  'profile' | 'mealsByDate' | 'trialEndsAt' | 'muscleChecks' | 'doseLogs' | 'maintenance'
 >;
 
 /** Apple's cancel-by rule is 24 hours before renewal; 30 leaves a margin to act. */
@@ -88,10 +90,10 @@ const QUIET_END = 8;
 /** Rotating wording: the same message every evening stops being read. */
 const EVENING = [
   (left: number) => `${left}g to go today. A shake or Greek yogurt closes the gap.`,
-  (left: number) => `You're ${left}g short of your floor. Cottage cheese, eggs or a shake will do it.`,
-  (left: number) => `${left}g left. A protein-dense snack now keeps today's muscle protected.`,
+  (left: number) => `You're ${left}g short of today's protein goal. Cottage cheese, eggs or a shake will do it.`,
+  (left: number) => `${left}g left. A protein-dense snack now gets you there.`,
   (left: number) => `Close today's ring: ${left}g to go. Tuna, chicken or skyr are easy wins.`,
-  (left: number) => `Almost there? ${left}g left on today's floor.`,
+  (left: number) => `Almost there? ${left}g left on today's protein goal.`,
 ];
 
 /** Moves a time that lands in quiet hours to 8 pm the evening before (never later). */
@@ -110,7 +112,7 @@ function outsideQuietHours(d: Date): Date {
  * trial heads-up. No medication or injection wording, since notifications show on the lock screen.
  */
 export function reminderJobs(st: ReminderState, now: Date): ReminderJob[] {
-  const floor = floorG(st.profile.weightLb);
+  const floor = floorG(st.profile);
   const soon = now.getTime() + 60_000;
   const eaten = proteinOn(st, dateKey(now));
   const streak = currentStreak(st);
@@ -120,13 +122,32 @@ export function reminderJobs(st: ReminderState, now: Date): ReminderJob[] {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     const isToday = i === 0;
     const weekday = weekdayMon0(day);
-    const lowAppetiteDay = weekday === st.profile.shotDay;
+    const pill = st.profile.medForm === 'pill';
+    const lowAppetiteDay = !pill && weekday === st.profile.shotDay;
+
+    // Pill mornings: at the pill time, in words that don't mention medication (not once it's logged).
+    const takenToday = isToday && (st.doseLogs ?? []).some((d) => dateKey(new Date(d.at)) === dateKey(now));
+    if (pill && st.profile.pillTime && !takenToday) {
+      const [h, m] = st.profile.pillTime.split(':').map(Number);
+      jobs.push({
+        when: at(day, h, m),
+        title: 'Good morning',
+        body: pillHasWait(st.profile.med)
+          ? 'Time for your morning routine. Tap to start your timer in Keep.'
+          : "Time for your morning routine. Log it in Keep when you're done.",
+      });
+    }
+
+    // Maintenance mode: a weigh-in reminder on Mondays and Thursdays.
+    if (st.maintenance && (weekday === 0 || weekday === 3)) {
+      jobs.push({ when: at(day, 8, 0), title: 'Weigh-in day', body: 'A quick weigh-in keeps your range on track.' });
+    }
 
     if (lowAppetiteDay) {
       jobs.push({
         when: at(day, 9, 0),
         title: 'Easy day today',
-        body: 'Small, protein-dense portions work best today, and your streak is protected.',
+        body: "If you're less hungry today, small protein-rich portions are easier. Your streak is protected.",
       });
     } else if (weekday === 6) {
       jobs.push({
@@ -146,6 +167,28 @@ export function reminderJobs(st: ReminderState, now: Date): ReminderJob[] {
         body: isToday ? variant(left) : `Still short of ${floor}g? A protein shake or Greek yogurt closes the gap.`,
       });
     }
+  }
+
+  // The end of the Wegovy pill's 30-minute wait, the morning it was logged.
+  if (st.profile.medForm === 'pill' && pillHasWait(st.profile.med)) {
+    const taken = [...(st.doseLogs ?? [])].reverse().find((d) => dateKey(new Date(d.at)) === dateKey(now));
+    if (taken) {
+      jobs.push({
+        when: new Date(taken.at + PILL_WAIT_MIN * 60_000),
+        title: 'Good to go',
+        body: 'Your 30 minutes are up. Start with protein.',
+      });
+    }
+  }
+
+  // The monthly muscle check, on the morning it's due.
+  const check = nextCheckDate(st.muscleChecks ?? []);
+  if (check) {
+    jobs.push({
+      when: at(check, 10, 0),
+      title: 'Time for your muscle check',
+      body: "3 minutes: a chair test and push-ups. See what you've kept, not just what you've lost.",
+    });
   }
 
   // Honest heads-up before a free trial turns into a paid subscription.

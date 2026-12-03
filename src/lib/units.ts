@@ -17,3 +17,8 @@ export function weightAmount(lb: number, unit: Unit): number {
 export function formatWeight(lb: number, unit: Unit): string {
   return `${weightAmount(lb, unit)} ${unit}`;
 }
+
+/** Weight to one decimal in the user's unit, for trends: "197.8". */
+export function weightPrecise(lb: number, unit: Unit): string {
+  return (unit === 'kg' ? lbToKg(lb) : lb).toFixed(1);
+}

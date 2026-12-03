@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { designCaptureTrialDays } from './designCapture';
 import type {
   CustomerInfo,
   PurchasesError,
@@ -21,7 +22,13 @@ import type {
 /** Entitlement identifier configured in the RevenueCat dashboard. */
 export const PRO_ENTITLEMENT = 'pro';
 /** App Store Connect product ids. Also used as a fallback entitlement check. */
-export const PRODUCT_IDS = { yearly: 'keep_pro_yearly', weekly: 'keep_pro_weekly' } as const;
+export const PRODUCT_IDS = {
+  yearly: 'keep_pro_yearly',
+  // Same price as keep_pro_yearly with a 7-day free trial; only the trial-length experiment's offering uses it.
+  yearlyTrial7: 'keep_pro_yearly_7d',
+  monthly: 'keep_pro_monthly',
+  weekly: 'keep_pro_weekly',
+} as const;
 
 const RC_KEY = process.env.EXPO_PUBLIC_RC_API_KEY ?? '';
 // Expo Go ships no RevenueCat native module. `appOwnership` is deprecated in SDK 57 but is still
@@ -55,7 +62,7 @@ export function purchasesAreMock(): boolean {
 }
 
 export type Plan = {
-  id: 'yearly' | 'weekly';
+  id: 'yearly' | 'monthly' | 'weekly';
   title: string;
   sub: string;
   /** Headline price, e.g. the per-week equivalent. */
@@ -67,18 +74,31 @@ export type Plan = {
   /** Full price for one billing period, e.g. "$49.99". */
   periodPrice: string;
   rcPackage?: PurchasesPackage;
+  /** RevenueCat offering the plan came from, so analytics can split results during pricing experiments. */
+  offering?: string;
 };
+
+const MOCK_TRIAL_DAYS = designCaptureTrialDays ?? 3;
 
 const MOCK_PLANS: Plan[] = [
   {
     id: 'yearly',
     title: 'Yearly',
-    sub: '3-day free trial, then $49.99/yr',
+    sub: `${MOCK_TRIAL_DAYS}-day free trial, then $49.99/yr`,
     price: '$0.96',
     priceNote: 'per week',
-    badge: 'Save 86%',
-    trialDays: 3,
+    badge: 'Save 72%',
+    trialDays: MOCK_TRIAL_DAYS,
     periodPrice: '$49.99',
+  },
+  {
+    id: 'monthly',
+    title: 'Monthly',
+    sub: 'Billed monthly, cancel anytime',
+    price: '$14.99',
+    priceNote: 'per month',
+    trialDays: 0,
+    periodPrice: '$14.99',
   },
   {
     id: 'weekly',
@@ -167,6 +187,23 @@ export async function clearPurchasesEmail(): Promise<void> {
 }
 
 /**
+ * Puts where the customer heard about Keep on their RevenueCat record: the channel as the media
+ * source and the answer in their own words. Best-effort. The report by channel comes from the
+ * backup (keep-ops/heard-from.sh), since RevenueCat's charts don't split by media source.
+ */
+export async function tagHeardFrom(mediaSource: string, answer: string): Promise<void> {
+  const rc = Purchases;
+  if (!rc) return;
+  await ready;
+  try {
+    await rc.setMediaSource(mediaSource);
+    await rc.setAttributes({ heard_from: answer });
+  } catch {
+    // Onboarding never waits on attribution.
+  }
+}
+
+/**
  * Loads the plans to show. Mock mode returns fixed copy; live mode throws a readable
  * error (see `describeError`) when the offering or its packages can't be loaded.
  */
@@ -184,14 +221,18 @@ export async function getPlans(): Promise<Plan[]> {
   }
 
   const annual = current.annual ?? findPackage(current, PRODUCT_IDS.yearly, /annual|year/i);
+  const monthly = current.monthly ?? findPackage(current, PRODUCT_IDS.monthly, /month/i);
   const weekly = current.weekly ?? findPackage(current, PRODUCT_IDS.weekly, /week/i);
 
+  const trialUsed = await trialAlreadyUsed(Purchases, [annual, monthly, weekly]);
   const plans: Plan[] = [];
-  if (annual) plans.push(planFromPackage('yearly', annual, weekly));
-  if (weekly) plans.push(planFromPackage('weekly', weekly));
+  // The yearly saving is quoted against the next plan people compare it with: monthly when offered.
+  if (annual) plans.push(planFromPackage('yearly', annual, current.identifier, trialUsed, monthly ?? weekly));
+  if (monthly) plans.push(planFromPackage('monthly', monthly, current.identifier, trialUsed));
+  if (weekly) plans.push(planFromPackage('weekly', weekly, current.identifier, trialUsed));
   if (plans.length === 0) {
     throw new StoreUnavailableError(
-      `Offering "${current.identifier}" has no yearly or weekly package. Check that ${PRODUCT_IDS.yearly} and ${PRODUCT_IDS.weekly} are attached to it in RevenueCat and approved in App Store Connect.`
+      `Offering "${current.identifier}" has no yearly, monthly or weekly package. Check that the products are attached to it in RevenueCat and approved in App Store Connect.`
     );
   }
   return plans;
@@ -205,16 +246,46 @@ function findPackage(offering: PurchasesOffering, productId: string, idPattern: 
   );
 }
 
-function planFromPackage(id: Plan['id'], pkg: PurchasesPackage, weeklyPkg?: PurchasesPackage | null): Plan {
+/** What one year costs on a shorter plan, for the yearly plan's "Save" badge. */
+function yearlyCostOf(pkg: PurchasesPackage | null | undefined): number {
+  if (!pkg) return 0;
+  const monthlyLike = pkg.packageType === 'MONTHLY' || /month/i.test(pkg.identifier) || pkg.product.identifier === PRODUCT_IDS.monthly;
+  return pkg.product.price * (monthlyLike ? 12 : 52);
+}
+
+/**
+ * Product ids whose free trial this Apple ID has already used. Apple allows one intro offer per
+ * subscription group, so after a reinstall (or on the other arm of the trial-length test) the
+ * paywall must not promise a second trial. Unknown results keep the trial; the App Store sheet
+ * still shows the real terms.
+ */
+async function trialAlreadyUsed(rc: PurchasesModule, pkgs: (PurchasesPackage | null)[]): Promise<Set<string>> {
+  const ids = pkgs.flatMap((p) => (p?.product.introPrice ? [p.product.identifier] : []));
+  if (ids.length === 0) return new Set();
+  try {
+    const result = await rc.checkTrialOrIntroductoryPriceEligibility(ids);
+    const used = rc.INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_INELIGIBLE;
+    return new Set(ids.filter((id) => result[id]?.status === used));
+  } catch {
+    return new Set();
+  }
+}
+
+function planFromPackage(
+  id: Plan['id'],
+  pkg: PurchasesPackage,
+  offering: string,
+  trialUsed: ReadonlySet<string>,
+  comparePkg?: PurchasesPackage | null
+): Plan {
   const product = pkg.product;
   const intro = product.introPrice;
-  const trialDays = intro && intro.price === 0 ? introDays(intro) : 0;
+  const trialDays = intro && intro.price === 0 && !trialUsed.has(product.identifier) ? introDays(intro) : 0;
 
   if (id === 'yearly') {
     const perWeek = product.pricePerWeekString ?? formatMoney(product.price / 52, product.currencyCode);
-    const weeklyPrice = weeklyPkg?.product.price ?? 0;
-    const save =
-      product.pricePerWeek && weeklyPrice > 0 ? Math.round((1 - product.pricePerWeek / weeklyPrice) * 100) : 0;
+    const compareYear = yearlyCostOf(comparePkg);
+    const save = compareYear > 0 ? Math.round((1 - product.price / compareYear) * 100) : 0;
     return {
       id,
       title: 'Yearly',
@@ -225,17 +296,21 @@ function planFromPackage(id: Plan['id'], pkg: PurchasesPackage, weeklyPkg?: Purc
       trialDays,
       periodPrice: product.priceString,
       rcPackage: pkg,
+      offering,
     };
   }
+  const every = id === 'monthly' ? 'monthly' : 'weekly';
+  const per = id === 'monthly' ? 'mo' : 'wk';
   return {
     id,
-    title: 'Weekly',
-    sub: trialDays > 0 ? `${trialDays}-day free trial, then ${product.priceString}/wk` : 'Billed weekly, cancel anytime',
+    title: id === 'monthly' ? 'Monthly' : 'Weekly',
+    sub: trialDays > 0 ? `${trialDays}-day free trial, then ${product.priceString}/${per}` : `Billed ${every}, cancel anytime`,
     price: product.priceString,
-    priceNote: 'per week',
+    priceNote: id === 'monthly' ? 'per month' : 'per week',
     trialDays,
     periodPrice: product.priceString,
     rcPackage: pkg,
+    offering,
   };
 }
 

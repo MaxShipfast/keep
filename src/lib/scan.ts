@@ -5,6 +5,8 @@ export type ScanResult = {
   carbsG: number;
   portion: string;
   confidence: 'high' | 'medium' | 'low';
+  /** True when the backend re-read the photo with the person's note. */
+  noteApplied?: boolean;
 };
 
 const SCAN_URL = (process.env.EXPO_PUBLIC_SCAN_URL ?? '').replace(/\/+$/, '');
@@ -21,6 +23,22 @@ const MOCK_RESULTS: ScanResult[] = [
 
 let mockIdx = 0;
 
+/**
+ * A short label from the model's text: drops bracketed notes ("(visible portion, ~400 g)"), and cuts
+ * a long ingredient list at its first comma, so "Poke bowl (chicken, rice, edamame)" reads "Poke bowl".
+ */
+export function tidyLabel(text: string, maxLength = 40): string {
+  const original = text.trim();
+  let t = original.replace(/\s*[(\[][^)\]]*[)\]]/g, '');
+  const open = t.search(/[(\[]/);
+  if (open > 0) t = t.slice(0, open);
+  t = t.replace(/\s+/g, ' ').trim();
+  if (t.length > maxLength && t.includes(',')) t = t.slice(0, t.indexOf(','));
+  t = t.replace(/[\s,;:/–—-]+$/, '').trim();
+  if (!t) return original;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 /** True when no backend URL made it into this bundle (Expo Go without .env, or a build without eas.json env). */
 export const scanIsMock = !SCAN_URL;
 
@@ -30,9 +48,14 @@ export const scanIsMock = !SCAN_URL;
  * With no EXPO_PUBLIC_SCAN_URL configured, returns rotating mock data so the
  * app is fully testable before backend keys exist.
  */
-export async function scanMeal(imageBase64: string, mediaType: 'image/jpeg' | 'image/png' = 'image/jpeg'): Promise<ScanResult> {
+export async function scanMeal(imageBase64: string, mediaType: 'image/jpeg' | 'image/png' = 'image/jpeg', note?: string): Promise<ScanResult> {
   if (scanIsMock) {
     await new Promise((r) => setTimeout(r, 1400));
+    if (note) {
+      // Demo mode: pretend the note meant a bigger portion.
+      const base = MOCK_RESULTS[(mockIdx + MOCK_RESULTS.length - 1) % MOCK_RESULTS.length];
+      return { ...base, proteinG: Math.round(base.proteinG * 1.4), calories: Math.round(base.calories * 1.3), noteApplied: true };
+    }
     const result = MOCK_RESULTS[mockIdx % MOCK_RESULTS.length];
     mockIdx++;
     return result;
@@ -48,7 +71,7 @@ export async function scanMeal(imageBase64: string, mediaType: 'image/jpeg' | 'i
         'Content-Type': 'application/json',
         ...(SCAN_TOKEN ? { Authorization: `Bearer ${SCAN_TOKEN}` } : {}),
       },
-      body: JSON.stringify({ imageBase64, mediaType }),
+      body: JSON.stringify({ imageBase64, mediaType, ...(note ? { note } : {}) }),
       signal: controller.signal,
     });
   } catch {
@@ -65,12 +88,13 @@ export async function scanMeal(imageBase64: string, mediaType: 'image/jpeg' | 'i
     throw new Error('The scan server returned an unexpected response. Try again.');
   }
   return {
-    food: data.food,
+    food: tidyLabel(data.food),
     proteinG: Math.max(0, Math.round(data.proteinG)),
     calories: Math.max(0, Math.round(data.calories ?? 0)),
     carbsG: Math.max(0, Math.round(data.carbsG ?? 0)),
-    portion: data.portion ?? '',
+    portion: tidyLabel(data.portion ?? ''),
     confidence: data.confidence === 'high' || data.confidence === 'medium' ? data.confidence : 'low',
+    noteApplied: data.noteApplied === true,
   };
 }
 

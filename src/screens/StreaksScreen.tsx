@@ -1,10 +1,11 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../components/Icon';
+import { Art } from '../components/Art';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, font } from '../theme';
 import { Screen, Eyebrow, Card, InsightCard, BackButton } from '../components/ui';
-import { useStore, currentStreak, bestStreak, hitRatePct, dayHit } from '../store';
+import { isGraceDay, useStore, currentStreak, bestStreak, hitRatePct, dayHit } from '../store';
 import { weekdayMon0 } from '../lib/dates';
 import type { RootStackParamList } from '../nav';
 
@@ -37,7 +38,7 @@ export function StreaksScreen({ navigation }: Props) {
     cells.push({
       day,
       hit: isPastOrToday && dayHit(state, d),
-      grace: weekdayMon0(d) === state.profile.shotDay,
+      grace: isGraceDay(state.profile, d),
       today: day === now.getDate(),
     });
   }
@@ -58,15 +59,15 @@ export function StreaksScreen({ navigation }: Props) {
       <Eyebrow>Streaks &amp; shields</Eyebrow>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 12, paddingVertical: 18 }}>
         <View style={s.flameHero}>
-          <Ionicons name="flame" size={38} color={colors.flame} />
+          <Art name="fire" size={46} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.text, fontSize: 44, fontFamily: font.heavy, letterSpacing: -1, lineHeight: 48 }}>
             {streak} <Text style={{ fontSize: 17, color: colors.text2, fontFamily: font.bold }}>{streak === 1 ? 'day' : 'days'}</Text>
           </Text>
-          <Text style={{ color: colors.text2, fontSize: 15, fontFamily: font.semibold, marginTop: 2 }}>Current floor streak</Text>
+          <Text style={{ color: colors.text2, fontSize: 15, fontFamily: font.semibold, marginTop: 2 }}>Current protein streak</Text>
           <Text style={{ color: colors.text3, fontSize: 14, fontFamily: font.regular, marginTop: 2 }}>
-            Best {best} · floor hit {rate}% of days
+            Best {best} · goal hit on {rate}% of days
           </Text>
         </View>
       </Card>
@@ -79,7 +80,7 @@ export function StreaksScreen({ navigation }: Props) {
           const tint = unlocked || isNext ? SHIELD_TINTS[sh.name] : colors.text3;
           return (
             <Card key={sh.name} style={[s.shieldCard, !unlocked && !isNext && { opacity: 0.45 }]}>
-              <Ionicons name={unlocked ? 'shield-checkmark' : 'shield-outline'} size={26} color={tint} />
+              <Icon name={unlocked ? 'shield-checkmark' : 'shield-outline'} size={26} color={tint} />
               <Text style={{ color: colors.text, fontSize: 15, fontFamily: font.bold, marginTop: 6 }}>{sh.name}</Text>
               <Text style={{ color: colors.text2, fontSize: 13.5, fontFamily: font.regular, marginTop: 2, textAlign: 'center' }}>
                 {sh.days}-day streak
@@ -133,7 +134,7 @@ export function StreaksScreen({ navigation }: Props) {
           </View>
         ))}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 12 }}>
-          <LegendDot color="rgba(61,123,255,0.35)" label="Floor hit" />
+          <LegendDot color="rgba(61,123,255,0.35)" label="Goal hit" />
           <LegendDot dashed label="Shot-day grace" />
         </View>
       </Card>
@@ -173,7 +174,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   shieldCard: { flex: 1, alignItems: 'center', paddingVertical: 12, paddingHorizontal: 8 },
-  track: { marginTop: 7, height: 4, borderRadius: 2, backgroundColor: colors.surface2, overflow: 'hidden', alignSelf: 'stretch' },
+  track: { marginTop: 7, height: 4, borderRadius: 2, backgroundColor: colors.track, overflow: 'hidden', alignSelf: 'stretch' },
   trackFill: { height: '100%', backgroundColor: colors.flame },
   week: { flexDirection: 'row' },
   dw: {

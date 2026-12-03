@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon, type IconName } from '../components/Icon';
+import { Art } from '../components/Art';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, font } from '../theme';
 import { Screen, GButton, Eyebrow, H1, Lede } from '../components/ui';
 import { useStore } from '../store';
 import { DAY_FULL } from '../lib/dates';
+import { nextCheckDate } from '../lib/muscleCheck';
+import { clockLabel } from './QuizScreens';
 import { reminderPermission, enableReminders } from '../lib/reminders';
 import { track } from '../lib/analytics';
 import { designCapture } from '../lib/designCapture';
@@ -20,6 +23,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Reminders'>;
 export function RemindersScreen({ navigation }: Props) {
   const profile = useStore((st) => st.profile);
   const trialEndsAt = useStore((st) => st.trialEndsAt);
+  const checks = useStore((st) => st.muscleChecks);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
@@ -52,13 +56,15 @@ export function RemindersScreen({ navigation }: Props) {
   const reminderDay = trialEndsAt
     ? new Date(trialEndsAt - 30 * 3600 * 1000).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
     : null;
-  const rows: Array<[keyof typeof Ionicons.glyphMap, string, string]> = [];
+  const rows: Array<[IconName, string, string]> = [];
   if (reminderDay) rows.push(['calendar-outline', 'Trial reminder', `${reminderDay}, a day before your trial ends`]);
-  rows.push(
-    ['flame-outline', 'Evening protein check', "7:30 pm, only if you're short, with the grams left"],
-    ['sunny-outline', 'Shot-day tips', `${DAY_FULL[profile.shotDay]} mornings, when appetite dips`],
-    ['shield-checkmark-outline', 'Weekly Muscle Guard score', 'Sunday evenings']
-  );
+  const pill = profile.medForm === 'pill';
+  if (pill) rows.push(['sunny-outline', 'Pill mornings', `${profile.pillTime ? clockLabel(profile.pillTime) : '7:00'} each day, worded discreetly on your lock screen`]);
+  else rows.push(['sunny-outline', 'Shot day', `${DAY_FULL[profile.shotDay]} mornings, worded discreetly on your lock screen`]);
+  rows.push(['flame-outline', 'Evening protein check', "7:30 pm, only if you're short"]);
+  const check = nextCheckDate(checks);
+  if (check) rows.push(['trending-up-outline', 'Monthly muscle check', `Every 4 weeks, next on ${check.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`]);
+  rows.push(['shield-checkmark-outline', 'Weekly Muscle Guard score', 'Sunday evenings']);
 
   const onEnable = async () => {
     if (busy) return;
@@ -71,18 +77,20 @@ export function RemindersScreen({ navigation }: Props) {
   return (
     <Screen scroll>
       <View style={st.iconWrap}>
-        <Ionicons name="notifications-outline" size={46} color={colors.blue} />
+        <Art name="bell" size={64} />
       </View>
       <Eyebrow style={{ textAlign: 'center', marginTop: 20 }}>{reminderDay ? 'Your trial has started' : 'Stay on track'}</Eyebrow>
       <H1 style={{ textAlign: 'center' }}>{reminderDay ? "We'll remind you before it ends" : 'Nudges that protect your streak'}</H1>
       <Lede style={{ textAlign: 'center' }}>
-        One nudge a day at most, built around your plan. Nothing about your medication ever shows on your lock screen.
+        {profile.medForm === 'pill'
+          ? 'Your pill reminder, and one protein nudge a day at most. Nothing about your medication shows on your lock screen.'
+          : 'One nudge a day at most. Nothing about your medication shows on your lock screen.'}
       </Lede>
       <View style={st.list}>
         {rows.map(([icon, title, sub]) => (
           <View key={title} style={st.row}>
             <View style={st.rowIcon}>
-              <Ionicons name={icon} size={20} color={colors.blueLight} />
+              <Icon name={icon} size={20} color={colors.blueText} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={st.rowTitle}>{title}</Text>

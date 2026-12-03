@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
-import { colors, font } from '../theme';
+import { colors, font, gradients } from '../theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -33,11 +33,11 @@ export function ProteinRing({
       <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
         <Defs>
           <LinearGradient id="rg" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={colors.blueLight} />
-            <Stop offset="1" stopColor={colors.blue} />
+            <Stop offset="0" stopColor={gradients.ring[0]} />
+            <Stop offset="1" stopColor={gradients.ring[1]} />
           </LinearGradient>
         </Defs>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.06)" strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.track} strokeWidth={stroke} fill="none" />
         <AnimatedCircle
           cx={size / 2}
           cy={size / 2}
@@ -56,7 +56,7 @@ export function ProteinRing({
           <Text style={{ fontSize: 19, color: colors.text2, fontFamily: font.bold }}>/{floor}g</Text>
         </Text>
         <Text style={{ color: colors.text2, fontSize: 14, fontFamily: font.semibold, marginTop: 6 }}>
-          Protein floor
+          Protein goal
         </Text>
         <Text
           style={{
@@ -66,7 +66,7 @@ export function ProteinRing({
             marginTop: 4,
           }}
         >
-          {done ? 'Floor hit, protected' : `${left}g to go`}
+          {done ? 'Goal hit for today' : `${left}g to go`}
         </Text>
       </View>
     </View>

@@ -1,22 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../components/Icon';
+import { Art } from '../components/Art';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, font } from '../theme';
 import { GButton, GhostButton, Eyebrow, H1 } from '../components/ui';
-import { CompositionBars } from '../components/ProjectionChart';
-import {
-  FeatureRow,
-  ScanVisual,
-  RingVisual,
-  ScoreVisual,
-  StreakVisual,
-  ReminderVisual,
-} from '../components/FeatureVisuals';
-import { useStore, floorG, projectionLb } from '../store';
+import { LeanBars } from '../components/ProjectionChart';
+import { FeatureRow, ScanVisual, RingVisual, StreakVisual, IconVisual } from '../components/FeatureVisuals';
+import { useStore, floorG } from '../store';
 import { DAY_FULL } from '../lib/dates';
 import { weightAmount } from '../lib/units';
+import { dailyCalories, holdingWeight, leanShare, lossSplit, perMeal } from '../lib/plan';
+import { SourcesLink } from '../components/SourcesLink';
+import { nextCheckDate, sortedChecks } from '../lib/muscleCheck';
+import { clockLabel } from './QuizScreens';
 import {
   getPlans,
   purchase,
@@ -35,6 +33,18 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Paywall'>;
 const TERMS_URL = 'https://keep-scan.shipfastvc.workers.dev/terms';
 const PRIVACY_URL = 'https://keep-scan.shipfastvc.workers.dev/privacy';
 
+/** Short and long billing-period words for each plan. */
+const PERIOD: Record<Plan['id'], [string, string]> = { yearly: ['yr', 'year'], monthly: ['mo', 'month'], weekly: ['wk', 'week'] };
+
+/**
+ * The line under a plan's name: how it bills. App Review 3.1.2(c): the billed price is always the
+ * most prominent price, so trials stay in this smaller line and there's no per-week maths.
+ */
+function planSub(p: Plan): string {
+  const every = p.id === 'yearly' ? 'yearly' : p.id === 'monthly' ? 'monthly' : 'weekly';
+  return p.trialDays > 0 ? `Billed ${every} after a ${p.trialDays}-day free trial` : `Billed ${every} · cancel anytime`;
+}
+
 /** "Thu, Oct 1" for today plus n days. */
 function shortDate(n: number): string {
   const d = new Date();
@@ -48,6 +58,7 @@ function openLink(url: string) {
 
 export function PaywallScreen({ navigation }: Props) {
   const profile = useStore((st) => st.profile);
+  const checks = useStore((st) => st.muscleChecks);
   const setProfile = useStore((st) => st.setProfile);
   const setEntitled = useStore((st) => st.setEntitled);
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -65,6 +76,8 @@ export function PaywallScreen({ navigation }: Props) {
       const loaded = await getPlans();
       setPlans(loaded);
       setSelected((cur) => (loaded.some((p) => p.id === cur) ? cur : loaded[0].id));
+      // Which offering this person saw (control or a pricing experiment's variant).
+      track('paywall_plans', { offering: loaded[0].offering ?? 'mock', plans: loaded.map((p) => p.id).join(',') });
     } catch (e) {
       setPlans([]);
       setLoadError(describeError(e));
@@ -94,7 +107,13 @@ export function PaywallScreen({ navigation }: Props) {
     try {
       const outcome = await purchase(plan);
       if (outcome === 'entitled') {
-        track('trial_start', { plan: plan.id, trial: plan.trialDays > 0, mock: purchasesAreMock() });
+        track('trial_start', {
+          plan: plan.id,
+          trial: plan.trialDays > 0,
+          trialDays: plan.trialDays,
+          offering: plan.offering ?? 'mock',
+          mock: purchasesAreMock(),
+        });
         unlock();
       } else if (outcome === 'not_entitled') {
         Alert.alert(
@@ -124,75 +143,121 @@ export function PaywallScreen({ navigation }: Props) {
   };
 
   const trialDays = plan?.trialDays ?? 0;
-  const periodShort = plan?.id === 'yearly' ? 'yr' : 'wk';
-  const periodLong = plan?.id === 'yearly' ? 'year' : 'week';
-  const cta = busy
-    ? 'One moment…'
-    : !plan
-      ? loading
-        ? 'Loading plans…'
-        : 'Plans unavailable'
-      : trialDays > 0
-        ? `Start ${trialDays}-day free trial`
-        : `Continue for ${plan.periodPrice}/${periodLong}`;
+  const periodLong = PERIOD[plan?.id ?? 'yearly'][1];
+  // App Review 3.1.2(c): the button never advertises the trial; the billed price above it is the
+  // biggest price on the screen.
+  const cta = busy ? 'One moment…' : !plan ? (loading ? 'Loading plans…' : 'Plans unavailable') : 'Continue';
 
   const insets = useSafeAreaInsets();
-  const floor = floorG(profile.weightLb);
+  const floor = floorG(profile);
+  // Already at a healthy weight: calories hold it, and there's no loss to show.
+  const holding = holdingWeight(profile);
+  const cal = dailyCalories(profile, holding);
   const unit = profile.unit;
-  const proj = projectionLb(profile.weightLb);
   const conv = (lb: number) => Math.max(1, weightAmount(lb, unit));
+  // Without a goal (older profiles), the typical 12-week loss of about 8% of body weight.
+  const split = lossSplit(profile.weightLb, profile.goalLb ?? Math.round(profile.weightLb * 0.92), profile.med);
+  const lean = leanShare(profile.med);
+  const baseline = sortedChecks(checks)[0];
+  const recheck = nextCheckDate(checks);
+  const when =
+    profile.medForm === 'pill'
+      ? `${profile.pillTime ? clockLabel(profile.pillTime) : 'daily'} pill`
+      : `${DAY_FULL[profile.shotDay]} shots`;
+  const stats: Array<[string, string]> = [
+    [`${floor} g`, 'protein'],
+    ...(cal !== null ? [[cal.toLocaleString('en-US'), 'calories'] as [string, string]] : []),
+    [`${perMeal(floor)} g`, 'per meal'],
+    ['3 × 20', 'min strength'],
+  ];
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
       <SafeAreaView edges={['top']} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 170 }} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 215 }} showsVerticalScrollIndicator={false}>
           <Eyebrow>Your plan is ready</Eyebrow>
-          <H1 style={{ fontSize: 31, lineHeight: 37 }}>Protect your muscle on {profile.med}</H1>
+          <H1 style={{ fontSize: 31, lineHeight: 37 }}>
+            {profile.goalLb !== null && !holding ? `Protect your muscle on the way to ${conv(profile.goalLb)} ${unit}` : `Protect your muscle on ${profile.med}`}
+          </H1>
 
           <View style={s.recap}>
-            <RingVisual current={floor} floor={floor} />
-            <View style={{ flex: 1 }}>
-              <Text style={s.recapBig}>{floor}g protein a day</Text>
-              <Text style={s.recapSub}>
-                About {Math.round(floor / 3)}g per meal. {DAY_FULL[profile.shotDay]} is your shot day, and it never breaks
-                your streak.
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+              <Text style={s.recapTitle}>Your plan</Text>
+              <Text style={s.recapMeta} numberOfLines={1}>
+                {profile.med} · {when}
               </Text>
             </View>
+            <View style={s.stats}>
+              {stats.map(([v, k]) => (
+                <View key={k} style={s.stat}>
+                  <Text style={[s.statV, k === 'protein' && { color: colors.blue }]}>{v}</Text>
+                  <Text style={s.statK}>{k}</Text>
+                </View>
+              ))}
+            </View>
+            {baseline && recheck ? (
+              <View style={s.baseline}>
+                <Icon name="barbell" size={17} color={colors.blueText} />
+                <Text style={s.baselineText}>
+                  <Text style={{ fontFamily: font.bold, color: colors.text }}>Starting strength: {baseline.chairStands} chair stands.</Text> We re-test on{' '}
+                  {recheck.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.
+                </Text>
+              </View>
+            ) : null}
           </View>
 
-          <Text style={s.section}>Aim to lose fat, not muscle</Text>
-          <CompositionBars loss={conv(proj.loss)} lean={conv(proj.lean)} unit={unit} />
-          <Text style={s.disclaimer}>
-            Typical split from the STEP 1 trial (62% fat, 38% lean mass). An aim, not a prediction; results vary.
-          </Text>
+          {holding ? null : (
+            <>
+              <Text style={s.section}>
+                {conv(split.lean)} {unit} of lean mass at stake
+              </Text>
+              <View style={s.card}>
+                <LeanBars loss={conv(split.loss)} lean={conv(split.lean)} unit={unit} typical={`Typical on ${lean.drugWord ? profile.med : 'a GLP-1'}`} />
+              </View>
+              <Text style={s.disclaimer}>
+                Typical split: {lean.trial === 'SURMOUNT-1' ? 'SURMOUNT-1 (tirzepatide)' : 'STEP 1 (semaglutide)'}. Strength training: 6 trials, 3 sessions a
+                week while dieting (Sardeli 2018). Averages; results vary.
+              </Text>
+              <SourcesLink topic="lean-mass" style={{ marginTop: 2 }} />
+            </>
+          )}
 
           <Text style={s.section}>Everything in Keep Pro</Text>
           <View style={{ gap: 16 }}>
+            <FeatureRow visual={<ScanVisual />} title="Snap any meal" sub="Protein, calories and carbs in seconds. Fix anything in a tap." />
             <FeatureRow
-              visual={<ScanVisual />}
-              title="Snap any meal"
-              sub="AI counts the protein, calories and carbs in seconds. Or type it in."
+              visual={<RingVisual current={Math.round(floor * 0.89)} floor={floor} />}
+              title={`Your ${floor} g protein goal`}
+              sub="Set from your body, with the grams left always in view"
             />
             <FeatureRow
-              visual={<RingVisual />}
-              title="Your daily protein floor"
-              sub={`${floor}g from your weight, with the grams left always in view`}
+              visual={
+                <IconVisual>
+                  <Art name="lifter" size={46} />
+                </IconVisual>
+              }
+              title="Strength plan for GLP-1s"
+              sub="Home and gym plans at 3 levels, 20 minutes, 3 times a week"
             />
             <FeatureRow
-              visual={<ScoreVisual />}
-              title="Muscle Guard score"
-              sub="One weekly number for protein, strength training and pace"
+              visual={
+                <IconVisual>
+                  <Art name="biceps" size={46} />
+                </IconVisual>
+              }
+              title="Monthly muscle check"
+              sub="Chair stands, push-ups and waist, charted next to your weight"
             />
             <FeatureRow
-              visual={<StreakVisual />}
-              title="Fire streaks"
-              sub="Earn Bronze, Silver and Gold. Shot day never breaks a streak."
+              visual={
+                <IconVisual>
+                  <Art name="syringe" size={46} />
+                </IconVisual>
+              }
+              title="Shots, pills and side effects"
+              sub="Gentler meals on queasy days, and a report for your doctor"
             />
-            <FeatureRow
-              visual={<ReminderVisual />}
-              title="Smart reminders"
-              sub="One evening check when you're short, and a heads-up before any charge"
-            />
+            <FeatureRow visual={<StreakVisual />} title="Muscle Guard and streaks" sub="One score a week. Shot days never break a streak." />
           </View>
 
           <Text style={s.section}>Choose your plan</Text>
@@ -214,7 +279,7 @@ export function PaywallScreen({ navigation }: Props) {
             ) : (
               plans.map((p) => {
                 const on = selected === p.id;
-                const per = p.id === 'yearly' ? 'yr' : 'wk';
+                const per = PERIOD[p.id][0];
                 return (
                   <Pressable
                     key={p.id}
@@ -233,11 +298,7 @@ export function PaywallScreen({ navigation }: Props) {
                           </View>
                         ) : null}
                       </View>
-                      <Text style={s.planSub}>
-                        {p.id === 'yearly'
-                          ? `${p.trialDays > 0 ? `${p.trialDays}-day free trial · ` : ''}just ${p.price} a week`
-                          : 'Billed weekly · cancel anytime'}
-                      </Text>
+                      <Text style={s.planSub}>{planSub(p)}</Text>
                     </View>
                     {/* Apple: the amount billed must be the most prominent price. */}
                     <Text style={s.planPrice}>
@@ -252,9 +313,17 @@ export function PaywallScreen({ navigation }: Props) {
 
           {plan ? (
             <>
-              <Text style={s.section}>{trialDays > 0 ? 'How your free trial works' : 'How billing works'}</Text>
+              <Text style={s.section}>How billing works</Text>
               <View style={s.timeline}>
-                <TimelineRow now title={`Today, ${shortDate(0)}`} sub="Full access to everything above. No charge today." />
+                <TimelineRow
+                  now
+                  title={`Today, ${shortDate(0)}`}
+                  sub={
+                    trialDays > 0
+                      ? 'Full access to everything above. No charge today.'
+                      : `Full access to everything above. You pay ${plan.periodPrice} today.`
+                  }
+                />
                 {trialDays > 0 ? (
                   <>
                     {trialDays > 1 ? (
@@ -281,7 +350,7 @@ export function PaywallScreen({ navigation }: Props) {
           ) : null}
 
           <Text style={s.fineprint}>
-            Payment is charged to your Apple ID{trialDays > 0 ? ' when the free trial ends' : ''}. Cancel anytime in your
+            Payment is charged to your Apple ID{trialDays > 0 ? ' when the free trial ends' : ' when you confirm the purchase'}. Cancel anytime in your
             iPhone's Settings, under your name, then Subscriptions.
           </Text>
           <View style={s.linkRow}>
@@ -299,14 +368,18 @@ export function PaywallScreen({ navigation }: Props) {
       </SafeAreaView>
 
       <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <GButton title={cta} onPress={onBuy} disabled={busy || loading || !plan} />
         {plan ? (
-          <Text style={s.footerNote}>
-            {trialDays > 0
-              ? `No payment now. ${plan.periodPrice}/${periodShort} after ${trialDays} days. Cancel anytime.`
-              : `${plan.periodPrice}/${periodShort}. Cancel anytime.`}
-          </Text>
+          <View style={s.billed}>
+            <Text style={s.billedPrice} testID="paywall-billed">
+              {plan.periodPrice}
+              <Text style={s.billedPer}> per {periodLong}</Text>
+            </Text>
+            <Text style={s.billedNote}>
+              {trialDays > 0 ? `Starts after a ${trialDays}-day free trial. Cancel anytime.` : 'Renews automatically. Cancel anytime.'}
+            </Text>
+          </View>
         ) : null}
+        <GButton title={cta} onPress={onBuy} disabled={busy || loading || !plan} />
       </View>
     </View>
   );
@@ -317,7 +390,7 @@ function TimelineRow({ title, sub, now, last }: { title: string; sub: string; no
     <View style={{ flexDirection: 'row', gap: 14 }}>
       <View style={{ alignItems: 'center' }}>
         <View style={[s.dot, now && { backgroundColor: colors.blue, borderColor: colors.blue }]}>
-          {now ? <Ionicons name="lock-open" size={11} color="#fff" /> : null}
+          {now ? <Icon name="lock-open" size={11} color="#fff" /> : null}
         </View>
         {!last ? <View style={s.line} /> : null}
       </View>
@@ -331,9 +404,6 @@ function TimelineRow({ title, sub, now, last }: { title: string; sub: string; no
 
 const s = StyleSheet.create({
   recap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
     marginTop: 20,
     padding: 14,
     borderRadius: 18,
@@ -341,8 +411,23 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  recapBig: { color: colors.text, fontSize: 19, fontFamily: font.heavy },
-  recapSub: { color: colors.text2, fontSize: 14.5, fontFamily: font.regular, marginTop: 3, lineHeight: 20 },
+  recapTitle: { color: colors.text, fontSize: 17, fontFamily: font.bold },
+  recapMeta: { flexShrink: 1, color: colors.text2, fontSize: 13.5, fontFamily: font.regular },
+  stats: { flexDirection: 'row', gap: 6, marginTop: 12 },
+  stat: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 12, backgroundColor: colors.surface2 },
+  statV: { color: colors.text, fontSize: 17, fontFamily: font.heavy, letterSpacing: -0.3 },
+  statK: { color: colors.text2, fontSize: 11.5, fontFamily: font.semibold, marginTop: 2 },
+  baseline: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.lineStrong,
+  },
+  baselineText: { flex: 1, color: colors.text2, fontSize: 14, fontFamily: font.regular, lineHeight: 20 },
+  card: { padding: 16, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   section: { color: colors.text, fontSize: 20, fontFamily: font.heavy, marginTop: 30, marginBottom: 14 },
   disclaimer: { color: colors.text3, fontSize: 12.5, fontFamily: font.regular, marginTop: 10, lineHeight: 17 },
   plan: {
@@ -369,8 +454,9 @@ const s = StyleSheet.create({
   planSub: { color: colors.text2, fontSize: 14, fontFamily: font.regular, marginTop: 3 },
   planPrice: { color: colors.text, fontSize: 19, fontFamily: font.heavy },
   planPer: { color: colors.text2, fontSize: 14, fontFamily: font.semibold },
-  badge: { backgroundColor: colors.blue, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 3 },
-  badgeText: { color: '#08101F', fontSize: 12.5, fontFamily: font.heavy },
+  // Quiet on purpose (App Review 3.1.2(c)): savings maths must stay below the billed price.
+  badge: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2 },
+  badgeText: { color: colors.text2, fontSize: 12, fontFamily: font.semibold },
   timeline: {
     padding: 16,
     borderRadius: 18,
@@ -397,11 +483,15 @@ const s = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: 24,
     paddingTop: 12,
-    backgroundColor: 'rgba(10,14,21,0.96)',
+    // Solid, so nothing scrolls through behind the price terms.
+    backgroundColor: colors.ground,
     borderTopWidth: 1,
     borderTopColor: colors.line,
   },
-  footerNote: { color: colors.text2, fontSize: 13, fontFamily: font.regular, textAlign: 'center', marginTop: 8 },
+  billed: { alignItems: 'center', marginBottom: 10 },
+  billedPrice: { color: colors.text, fontSize: 24, fontFamily: font.heavy, letterSpacing: -0.3 },
+  billedPer: { color: colors.text, fontSize: 16, fontFamily: font.bold, letterSpacing: 0 },
+  billedNote: { color: colors.text2, fontSize: 13, fontFamily: font.regular, textAlign: 'center', marginTop: 2 },
   errorBox: {
     padding: 15,
     borderRadius: 16,

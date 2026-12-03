@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavigationContainer, DarkTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { AppState, View } from 'react-native';
@@ -15,33 +15,53 @@ import { useStore } from './src/store';
 import { initAnalytics, track } from './src/lib/analytics';
 import { initPurchases } from './src/lib/purchases';
 import type { RootStackParamList } from './src/nav';
+import { WelcomeScreen, ComputingScreen, RevealScreen, ProjectionScreen } from './src/screens/OnboardingScreens';
 import {
-  WelcomeScreen,
   QuizMedScreen,
   QuizShotScreen,
+  QuizPillTimeScreen,
+  QuizAboutScreen,
   QuizWeightScreen,
+  QuizTargetScreen,
   QuizTrainScreen,
   QuizGoalScreen,
-  ComputingScreen,
-  RevealScreen,
-  ProjectionScreen,
-} from './src/screens/OnboardingScreens';
+  HeardFromScreen,
+} from './src/screens/QuizScreens';
 import { SignInScreen, SavePlanScreen, SaveProgressScreen } from './src/screens/AuthScreens';
 import { RemindersScreen } from './src/screens/RemindersScreen';
-import { schedulePush, recordPro, watchAppleRevocation } from './src/lib/sync';
+import { schedulePush, recordPro, watchAppleRevocation, accountRequired, hasStoredSession, onSessionEnded } from './src/lib/sync';
 import { rescheduleReminders } from './src/lib/reminders';
 import { PaywallScreen } from './src/screens/PaywallScreen';
-import { HomeScreen } from './src/screens/HomeScreen';
+import { MainTabs } from './src/screens/MainTabs';
 import { GuardScreen } from './src/screens/GuardScreen';
 import { StreaksScreen } from './src/screens/StreaksScreen';
 import { ScanScreen } from './src/screens/ScanScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+import { AcknowledgementsScreen } from './src/screens/AcknowledgementsScreen';
+import { SourcesScreen } from './src/screens/SourcesScreen';
+import { ReportScreen } from './src/screens/ReportScreen';
+import { MyFoodsScreen } from './src/screens/MyFoodsScreen';
+import { EatGentleScreen } from './src/screens/EatGentleScreen';
+import { MaintenanceScreen } from './src/screens/MaintenanceScreen';
+import { ShareScreen } from './src/screens/ShareScreen';
+import { LogDoseScreen } from './src/screens/LogDoseScreen';
+import { SideEffectsScreen } from './src/screens/SideEffectsScreen';
+import { MoveScreen, PlayerScreen, StrengthPlanScreen, WorkoutDoneScreen, WorkoutScreen } from './src/screens/WorkoutScreens';
+import {
+  CheckCountScreen,
+  CheckIntroScreen,
+  CheckPushupsScreen,
+  CheckResultScreen,
+  CheckTimerScreen,
+  CheckTrendScreen,
+  CheckWaistScreen,
+} from './src/screens/CheckScreens';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const theme = {
-  ...DarkTheme,
-  colors: { ...DarkTheme.colors, background: colors.ground, card: colors.ground, text: colors.text },
+  ...DefaultTheme,
+  colors: { ...DefaultTheme.colors, background: colors.ground, card: colors.ground, text: colors.text, primary: colors.blue },
 };
 
 export default function App() {
@@ -56,13 +76,19 @@ export default function App() {
   // The persisted store loads from AsyncStorage asynchronously. Mounting the navigator before that
   // finishes picks the initial route from default state, so a paid user could land on Welcome.
   const [hydrated, setHydrated] = useState(useStore.persist.hasHydrated());
+  // Everyone needs an account: whether this phone holds a session decides the first screen.
+  const [hasAccount, setHasAccount] = useState<boolean | null>(accountRequired ? null : true);
+  const navRef = useNavigationContainerRef<RootStackParamList>();
 
   useEffect(() => {
     const unsubHydration = useStore.persist.onFinishHydration(() => setHydrated(true));
     if (useStore.persist.hasHydrated()) setHydrated(true);
     // Last-resort gate: storage reads can't reject (see persistStorage), but a hung read must
     // still never leave the user on a blank screen.
-    const gateTimer = setTimeout(() => setHydrated(true), 4000);
+    const gateTimer = setTimeout(() => {
+      setHydrated(true);
+      setHasAccount((v) => v ?? false);
+    }, 4000);
     initAnalytics();
     track('app_open');
     let reminderTimer: ReturnType<typeof setTimeout> | null = null;
@@ -73,6 +99,16 @@ export default function App() {
         mealsByDate: s.mealsByDate,
         liftDates: s.liftDates,
         weighIns: s.weighIns,
+        doseLogs: s.doseLogs,
+        sideEffects: s.sideEffects,
+        skippedShots: s.skippedShots,
+        strengthPlan: s.strengthPlan,
+        sessions: s.sessions,
+        muscleChecks: s.muscleChecks,
+        myFoods: s.myFoods,
+        reportQuestions: s.reportQuestions,
+        waterByDate: s.waterByDate,
+        maintenance: s.maintenance,
       }));
       // Lifecycle email needs to know who is Pro (no-op when signed out).
       if (s.entitled !== prev.entitled) recordPro(s.entitled).catch(() => {});
@@ -81,6 +117,9 @@ export default function App() {
         s.entitled !== prev.entitled ||
         s.remindersOn !== prev.remindersOn ||
         s.trialEndsAt !== prev.trialEndsAt ||
+        s.muscleChecks !== prev.muscleChecks ||
+        s.doseLogs !== prev.doseLogs ||
+        s.maintenance !== prev.maintenance ||
         s.profile !== prev.profile
       ) {
         if (reminderTimer) clearTimeout(reminderTimer);
@@ -92,14 +131,23 @@ export default function App() {
       if (next === 'active') rescheduleReminders().catch(() => {});
     });
     const unwatchApple = watchAppleRevocation();
+    if (accountRequired) hasStoredSession().then(setHasAccount);
+    // Signed out without tapping Sign out (Apple ID access revoked, session refused): log in again.
+    const unwatchSession = onSessionEnded(() => {
+      // Before the navigator is up (a refused session found at launch), this picks the first screen.
+      setHasAccount(false);
+      if (navRef.isReady()) navRef.reset({ index: 0, routes: [{ name: 'SignIn' }] });
+    });
     return () => {
       unsub();
       appStateSub.remove();
       if (reminderTimer) clearTimeout(reminderTimer);
       unwatchApple();
+      unwatchSession();
       unsubHydration();
       clearTimeout(gateTimer);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // RevenueCat starts only after the saved state has loaded: hydration overwrites `entitled`
@@ -113,17 +161,18 @@ export default function App() {
     rescheduleReminders().catch(() => {});
   }, [hydrated]);
 
-  if (!fontsLoaded || !hydrated) {
+  if (!fontsLoaded || !hydrated || hasAccount === null) {
     return <View style={{ flex: 1, backgroundColor: colors.ground }} />;
   }
 
-  // Onboarded but not entitled (subscription lapsed, or RevenueCat found no purchase on this
-  // device) goes straight back to the hard paywall instead of redoing the quiz.
-  const initialRoute: keyof RootStackParamList = !onboarded ? 'Welcome' : entitled ? 'Home' : 'Paywall';
+  // Onboarded but signed out (an earlier build, or the session ended) logs in first. Onboarded but
+  // not entitled (subscription lapsed, or RevenueCat found no purchase on this device) goes straight
+  // back to the hard paywall instead of redoing the quiz.
+  const initialRoute: keyof RootStackParamList = !onboarded ? 'Welcome' : !hasAccount ? 'SignIn' : entitled ? 'Home' : 'Paywall';
 
   return (
-    <NavigationContainer theme={theme}>
-      <StatusBar style="light" />
+    <NavigationContainer ref={navRef} theme={theme}>
+      <StatusBar style="dark" />
       <Stack.Navigator
         initialRouteName={initialRoute}
         screenOptions={{
@@ -136,21 +185,46 @@ export default function App() {
         <Stack.Screen name="SignIn" component={SignInScreen} />
         <Stack.Screen name="QuizMed" component={QuizMedScreen} />
         <Stack.Screen name="QuizShot" component={QuizShotScreen} />
+        <Stack.Screen name="QuizPillTime" component={QuizPillTimeScreen} />
+        <Stack.Screen name="QuizAbout" component={QuizAboutScreen} />
         <Stack.Screen name="QuizWeight" component={QuizWeightScreen} />
+        <Stack.Screen name="QuizTarget" component={QuizTargetScreen} />
         <Stack.Screen name="QuizTrain" component={QuizTrainScreen} />
         <Stack.Screen name="QuizGoal" component={QuizGoalScreen} />
         <Stack.Screen name="Computing" component={ComputingScreen} options={{ gestureEnabled: false }} />
         <Stack.Screen name="SavePlan" component={SavePlanScreen} options={{ gestureEnabled: false }} />
+        <Stack.Screen name="HeardFrom" component={HeardFromScreen} options={{ gestureEnabled: false }} />
         <Stack.Screen name="Reveal" component={RevealScreen} options={{ gestureEnabled: false }} />
         <Stack.Screen name="Projection" component={ProjectionScreen} />
         <Stack.Screen name="Paywall" component={PaywallScreen} options={{ gestureEnabled: false }} />
         <Stack.Screen name="SaveProgress" component={SaveProgressScreen} options={{ gestureEnabled: false }} />
         <Stack.Screen name="Reminders" component={RemindersScreen} options={{ gestureEnabled: false }} />
-        <Stack.Screen name="Home" component={HomeScreen} options={{ gestureEnabled: false }} />
+        <Stack.Screen name="Home" component={MainTabs} options={{ gestureEnabled: false }} />
         <Stack.Screen name="Guard" component={GuardScreen} />
         <Stack.Screen name="Streaks" component={StreaksScreen} />
         <Stack.Screen name="Scan" component={ScanScreen} options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="Settings" component={SettingsScreen} />
+        <Stack.Screen name="Acknowledgements" component={AcknowledgementsScreen} />
+        <Stack.Screen name="Sources" component={SourcesScreen} />
+        <Stack.Screen name="Report" component={ReportScreen} />
+        <Stack.Screen name="MyFoods" component={MyFoodsScreen} options={{ presentation: 'modal' }} />
+        <Stack.Screen name="EatGentle" component={EatGentleScreen} />
+        <Stack.Screen name="Maintenance" component={MaintenanceScreen} />
+        <Stack.Screen name="Share" component={ShareScreen} />
+        <Stack.Screen name="LogDose" component={LogDoseScreen} options={{ presentation: 'modal' }} />
+        <Stack.Screen name="SideEffects" component={SideEffectsScreen} options={{ presentation: 'modal' }} />
+        <Stack.Screen name="StrengthPlan" component={StrengthPlanScreen} />
+        <Stack.Screen name="Workout" component={WorkoutScreen} />
+        <Stack.Screen name="Move" component={MoveScreen} options={{ presentation: 'modal' }} />
+        <Stack.Screen name="Player" component={PlayerScreen} options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="WorkoutDone" component={WorkoutDoneScreen} options={{ gestureEnabled: false }} />
+        <Stack.Screen name="CheckIntro" component={CheckIntroScreen} />
+        <Stack.Screen name="CheckTimer" component={CheckTimerScreen} />
+        <Stack.Screen name="CheckCount" component={CheckCountScreen} />
+        <Stack.Screen name="CheckPushups" component={CheckPushupsScreen} />
+        <Stack.Screen name="CheckWaist" component={CheckWaistScreen} />
+        <Stack.Screen name="CheckResult" component={CheckResultScreen} options={{ gestureEnabled: false }} />
+        <Stack.Screen name="CheckTrend" component={CheckTrendScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

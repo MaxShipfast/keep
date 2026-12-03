@@ -1,73 +1,75 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Dimensions, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
-import Slider from '@react-native-community/slider';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Dimensions, FlatList, Image, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Defs, LinearGradient as SvgGradient, Polygon, Polyline, Stop } from 'react-native-svg';
+import { Icon, type IconName } from '../components/Icon';
+import { Art, type ArtName } from '../components/Art';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { colors, font } from '../theme';
-import {
-  Screen,
-  GButton,
-  GhostButton,
-  Eyebrow,
-  H1,
-  Lede,
-  ProgressDots,
-  OptionCard,
-  Card,
-  BackButton,
-} from '../components/ui';
+import { colors, font, gradients } from '../theme';
+import { Screen, GButton, GhostButton, Eyebrow, H1, Lede, Card, BackButton } from '../components/ui';
 import { FadeSlideIn, useCountUp } from '../components/anim';
-import { ProjectionChart } from '../components/ProjectionChart';
-import { floorG, projectionLb, useStore } from '../store';
-import { DAY_LABELS } from '../lib/dates';
+import { KeepLogo } from '../components/Logo';
+import { PillIcon, SyringeIcon } from '../components/MedIcons';
+import { LeanColumns } from '../components/ProjectionChart';
+import { floorG, useStore, type Profile } from '../store';
+import { DAY_FULL } from '../lib/dates';
+import { formatDose, pillHasWait } from '../lib/meds';
+import {
+  dailyCalories,
+  HARDEST,
+  holdingWeight,
+  leanShare,
+  lossSplit,
+  perMeal,
+  smallMeal,
+  weeklyLossLb,
+  lb,
+} from '../lib/plan';
 import { weightAmount } from '../lib/units';
-import { track } from '../lib/analytics';
+import { clockLabel } from './QuizScreens';
 import { syncEnabled } from '../lib/sync';
+import { SourcesLink } from '../components/SourcesLink';
 import type { RootStackParamList } from '../nav';
 
 type P<T extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, T>;
 
-/* ---------- Welcome: benefits carousel ---------- */
+/* ---------- Welcome: four slides ---------- */
 
 const SLIDE_W = Dimensions.get('window').width - 48;
 
 function StatRingSlide({ height }: { height: number }) {
   return (
     <View style={{ width: SLIDE_W, height, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={{ width: 230, height: 230, alignItems: 'center', justifyContent: 'center' }}>
-        <Svg width={230} height={230} style={StyleSheet.absoluteFill}>
+      <View style={{ width: 220, height: 220, alignItems: 'center', justifyContent: 'center' }}>
+        <Svg width={220} height={220} style={StyleSheet.absoluteFill}>
           <Defs>
             <SvgGradient id="wg" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor={colors.blueLight} />
-              <Stop offset="1" stopColor={colors.blue} />
+              <Stop offset="0" stopColor={gradients.ring[0]} />
+              <Stop offset="1" stopColor={gradients.ring[1]} />
             </SvgGradient>
           </Defs>
-          <Circle cx={115} cy={115} r={106} stroke="rgba(255,255,255,0.06)" strokeWidth={10} fill="none" />
+          <Circle cx={110} cy={110} r={101} stroke={colors.track} strokeWidth={10} fill="none" />
           <Circle
-            cx={115}
-            cy={115}
-            r={106}
+            cx={110}
+            cy={110}
+            r={101}
             stroke="url(#wg)"
             strokeWidth={10}
             strokeLinecap="round"
-            strokeDasharray="666"
-            strokeDashoffset="413"
+            strokeDasharray="635"
+            strokeDashoffset="394"
             fill="none"
-            transform="rotate(-90 115 115)"
+            transform="rotate(-90 110 110)"
           />
         </Svg>
         <Text style={{ color: colors.text, fontSize: 44, fontFamily: font.heavy, letterSpacing: -1 }}>38%</Text>
-        <Text style={{ color: colors.text2, fontSize: 14, fontFamily: font.semibold, textAlign: 'center', marginTop: 3 }}>
+        <Text style={{ color: colors.text2, fontSize: 13.5, fontFamily: font.semibold, textAlign: 'center', marginTop: 3 }}>
           of weight lost in a major{'\n'}GLP-1 trial was lean mass
         </Text>
       </View>
       <Text style={s.slideTitle}>
         The scale says you're losing. <Text style={{ color: colors.blue }}>Losing what?</Text>
       </Text>
-      <Text style={s.slideSub}>
-        Keep helps you hit the protein that protects muscle while you lose weight on Ozempic, Zepbound or Mounjaro.
-      </Text>
+      <Text style={s.slideSub}>Keep helps you protect muscle while you lose weight on Zepbound, Ozempic, Wegovy or the new GLP-1 pills.</Text>
     </View>
   );
 }
@@ -98,12 +100,41 @@ function VisualSlide({
   );
 }
 
-/** A real scan result: the meal photo with the numbers Keep returns for it. */
+/** Slide 2: the plan fits a weekly shot or a daily pill. */
+function PlanPreview() {
+  const rows: Array<[React.ReactNode, string, string]> = [
+    [<SyringeIcon key="s" size={18} />, 'Shot day · Thursday', 'Lighter meals Thursday and Friday'],
+    [<PillIcon key="p" size={18} />, 'Morning pill · 7:00', 'We time the 30-minute wait for you'],
+    [
+      <Text key="r" style={s.miniRing}>
+        108
+      </Text>,
+      '108 g protein a day',
+      '36 g a meal, gentler picks on queasy days',
+    ],
+    [<Icon key="d" name="document-text-outline" size={18} color={colors.blueText} />, 'Doctor visit report', 'Doses, weight and side effects on one page'],
+  ];
+  return (
+    <View style={[s.previewCard, { width: 280, paddingVertical: 4 }]}>
+      {rows.map(([icon, title, sub], i) => (
+        <View key={title} style={[s.planRow, i > 0 && s.sep]}>
+          <View style={s.planIcon}>{icon}</View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.planTitle}>{title}</Text>
+            <Text style={s.planSub}>{sub}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Slide 3: a real scan result, the meal photo with the numbers Keep returns for it. */
 function ScanPreview() {
   return (
     <View style={{ width: 260, height: 232 }}>
       <Image source={require('../../assets/meal-poke.jpg')} style={s.previewPhoto} />
-      <View style={s.previewCard}>
+      <View style={[s.previewCard, { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 12 }]}>
         <Text style={{ color: colors.text, fontSize: 15, fontFamily: font.bold }}>Salmon poke bowl</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
           {[
@@ -122,36 +153,45 @@ function ScanPreview() {
   );
 }
 
-/** The weekly score next to a fire streak, over a week where shot day is a grace day. */
-function ProgressPreview() {
-  const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+/** Slide 4: what the monthly muscle check shows. Illustrative numbers. */
+function CheckPreview() {
+  const bars = [13, 14, 14, 16];
+  const months = ['Jun', 'Jul', 'Aug', 'Sep'];
+  const ys = [8, 14, 24, 31];
   return (
-    <View style={{ width: 270, gap: 10 }}>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <View style={[s.previewTile, { flex: 1 }]}>
-          <Ionicons name="shield-checkmark" size={24} color={colors.green} />
-          <Text style={{ color: colors.green, fontSize: 30, fontFamily: font.heavy, marginTop: 2 }}>83</Text>
-          <Text style={s.previewTileLabel}>Muscle Guard</Text>
-        </View>
-        <View style={[s.previewTile, { flex: 1, backgroundColor: colors.flameSoft }]}>
-          <Ionicons name="flame" size={24} color={colors.flame} />
-          <Text style={{ color: colors.flame, fontSize: 30, fontFamily: font.heavy, marginTop: 2 }}>12</Text>
-          <Text style={s.previewTileLabel}>day streak</Text>
-        </View>
+    <View style={[s.previewCard, { width: 280, padding: 14 }]}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={{ color: colors.text, fontSize: 14.5, fontFamily: font.bold }}>Muscle check</Text>
+        <Text style={{ color: colors.text3, fontSize: 12.5, fontFamily: font.semibold }}>4 months</Text>
       </View>
-      <View style={[s.previewTile, { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12 }]}>
-        {days.map((d, i) => (
-          <View key={i} style={{ alignItems: 'center', gap: 5 }}>
-            <View
-              style={[
-                s.previewDay,
-                i === 3
-                  ? { borderStyle: 'dashed', borderColor: 'rgba(61,123,255,0.8)' }
-                  : { backgroundColor: 'rgba(61,220,151,0.18)', borderColor: 'rgba(61,220,151,0.6)' },
-              ]}
-            />
-            <Text style={{ color: i === 3 ? colors.blueLight : colors.text2, fontSize: 11.5, fontFamily: font.bold }}>{d}</Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+        <Text style={{ color: colors.text2, fontSize: 12.5, fontFamily: font.semibold }}>Chair stands in 30 seconds</Text>
+        <Text style={{ color: colors.green, fontSize: 13, fontFamily: font.heavy }}>13 → 16</Text>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', height: 64, marginTop: 8 }}>
+        {bars.map((b, i) => (
+          <View key={i} style={{ alignItems: 'center', gap: 3 }}>
+            <Text style={{ color: colors.blueText, fontSize: 11, fontFamily: font.bold }}>{b}</Text>
+            <View style={{ width: 26, height: (b - 10) * 8, borderRadius: 6, backgroundColor: i === bars.length - 1 ? colors.blueSoft : colors.surface2 }} />
           </View>
+        ))}
+      </View>
+      <View style={[s.sep, { marginTop: 10, paddingTop: 8, flexDirection: 'row', justifyContent: 'space-between' }]}>
+        <Text style={{ color: colors.text2, fontSize: 12.5, fontFamily: font.semibold }}>Weight</Text>
+        <Text style={{ color: colors.flameDeep, fontSize: 13, fontFamily: font.heavy }}>−14 lb</Text>
+      </View>
+      <Svg width={252} height={40} style={{ marginTop: 4 }}>
+        <Polygon points="10,8 90,14 170,24 242,31 242,40 10,40" fill={colors.flameSoft} />
+        <Polyline points="10,8 90,14 170,24 242,31" fill="none" stroke={colors.flame} strokeWidth={2} />
+        {[10, 90, 170, 242].map((x, i) => (
+          <Circle key={i} cx={x} cy={ys[i]} r={3} fill={colors.flame} />
+        ))}
+      </Svg>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2 }}>
+        {months.map((m) => (
+          <Text key={m} style={{ color: colors.text3, fontSize: 11, fontFamily: font.regular }}>
+            {m}
+          </Text>
         ))}
       </View>
     </View>
@@ -161,370 +201,251 @@ function ProgressPreview() {
 export function WelcomeScreen({ navigation }: P<'Welcome'>) {
   const [page, setPage] = useState(0);
   const [slideH, setSlideH] = useState(0);
-  const slides = [0, 1, 2];
+  const slides = [0, 1, 2, 3];
   return (
     <Screen>
       <FadeSlideIn>
-        <Text style={s.logo}>
-          Keep<Text style={{ color: colors.blue }}>.</Text>
-        </Text>
+        <KeepLogo height={30} fontSize={24} style={s.logo} />
       </FadeSlideIn>
       <FadeSlideIn delay={120} style={{ flex: 1 }}>
         <View style={{ flex: 1, overflow: 'hidden' }} onLayout={(e) => setSlideH(e.nativeEvent.layout.height)}>
-        {slideH > 0 ? (
-        <FlatList
-          data={slides}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          keyExtractor={(i) => String(i)}
-          onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / SLIDE_W))}
-          renderItem={({ item }) =>
-            item === 0 ? (
-              <StatRingSlide height={slideH} />
-            ) : item === 1 ? (
-              <VisualSlide
-                height={slideH}
-                visual={<ScanPreview />}
-                title="Snap your meal."
-                accent="See the protein."
-                tint={colors.blue}
-                sub="AI counts protein, calories and carbs in seconds, and shows how close you are to today's floor."
-              />
-            ) : (
-              <VisualSlide
-                height={slideH}
-                visual={<ProgressPreview />}
-                title="Know it's working,"
-                accent="even on shot day."
-                tint={colors.flame}
-                sub="A weekly Muscle Guard score, and fire streaks that never break on your injection day."
-              />
-            )
-          }
-        />
-        ) : null}
+          {slideH > 0 ? (
+            <FlatList
+              data={slides}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(i) => String(i)}
+              onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / SLIDE_W))}
+              scrollEventThrottle={64}
+              renderItem={({ item }) =>
+                item === 0 ? (
+                  <StatRingSlide height={slideH} />
+                ) : item === 1 ? (
+                  <VisualSlide
+                    height={slideH}
+                    visual={<PlanPreview />}
+                    title="A plan built around"
+                    accent="your shot or pill."
+                    tint={colors.blue}
+                    sub="Protein targets, shot days and pill mornings, plus gentler meals on the days side effects hit."
+                  />
+                ) : item === 2 ? (
+                  <VisualSlide
+                    height={slideH}
+                    visual={<ScanPreview />}
+                    title="Snap your meal."
+                    accent="See the protein."
+                    tint={colors.blue}
+                    sub="AI counts protein, calories and carbs in seconds. Fix anything in a tap and save it for next time."
+                  />
+                ) : (
+                  <VisualSlide
+                    height={slideH}
+                    visual={<CheckPreview />}
+                    title="Lose the weight."
+                    accent="Keep the strength."
+                    tint={colors.flame}
+                    sub="A 20-minute strength plan and a monthly muscle check show what you kept, not just what you lost."
+                  />
+                )
+              }
+            />
+          ) : null}
         </View>
       </FadeSlideIn>
-      <View style={{ flexDirection: 'row', gap: 7, alignSelf: 'center', marginBottom: 20 }}>
+      <View style={{ flexDirection: 'row', gap: 7, alignSelf: 'center', marginBottom: 20 }} accessible accessibilityLabel={`Slide ${page + 1} of 4`}>
         {slides.map((i) => (
-          <View
-            key={i}
-            style={{
-              width: i === page ? 22 : 8,
-              height: 8,
-              borderRadius: 4,
-              backgroundColor: i === page ? colors.blue : colors.surface2,
-            }}
-          />
+          <View key={i} style={{ width: i === page ? 22 : 8, height: 8, borderRadius: 4, backgroundColor: i === page ? colors.blue : colors.track }} />
         ))}
       </View>
       <FadeSlideIn delay={240}>
         <GButton title="Get started" onPress={() => navigation.navigate('QuizMed')} />
         {/* No accounts exist while cloud backup is switched off, so there is nothing to sign in to. */}
         {syncEnabled ? (
-          <GhostButton title="I already have an account" onPress={() => navigation.navigate('SignIn', { source: 'welcome' })} />
+          <GhostButton title="I already have an account" onPress={() => navigation.navigate('SignIn', { source: 'welcome', mode: 'login' })} />
         ) : null}
       </FadeSlideIn>
     </Screen>
   );
 }
 
-/* ---------- Quiz steps ---------- */
+/* ---------- Building your plan ---------- */
 
-const OTHER_MED = 'Something else';
-
-const MEDS: Array<[string, string]> = [
-  ['Zepbound', 'tirzepatide'],
-  ['Ozempic', 'semaglutide'],
-  ['Mounjaro', 'tirzepatide'],
-  ['Wegovy', 'semaglutide'],
-  [OTHER_MED, 'compounded, a pill, or another GLP-1'],
-];
-
-export function QuizMedScreen({ navigation }: P<'QuizMed'>) {
-  const setProfile = useStore((st) => st.setProfile);
-  const [otherOpen, setOtherOpen] = useState(false);
-  const [otherName, setOtherName] = useState('');
-  const next = (med: string, tracked: string) => {
-    setProfile({ med });
-    // The typed name stays on the phone; analytics only learns that "other" was picked.
-    track('quiz_step', { step: 1, med: tracked });
-    navigation.navigate('QuizShot');
-  };
-  return (
-    <Screen scroll>
-      <BackButton onPress={() => navigation.goBack()} />
-      <ProgressDots step={1} />
-      <Eyebrow>Step 1 of 5</Eyebrow>
-      <H1>Which medication are you on?</H1>
-      {MEDS.map(([name, sub], i) => (
-        <FadeSlideIn key={name} delay={i * 60}>
-          <OptionCard
-            title={name}
-            sub={sub}
-            selected={name === OTHER_MED && otherOpen}
-            onPress={() => (name === OTHER_MED ? setOtherOpen(true) : next(name, name))}
-          />
-        </FadeSlideIn>
-      ))}
-      {otherOpen ? (
-        <FadeSlideIn>
-          <Text style={s.inputLabel}>What are you taking?</Text>
-          <TextInput
-            value={otherName}
-            onChangeText={setOtherName}
-            placeholder="e.g. compounded semaglutide"
-            placeholderTextColor={colors.text3}
-            autoFocus
-            autoCapitalize="none"
-            maxLength={40}
-            returnKeyType="done"
-            onSubmitEditing={() => next(otherName.trim() || 'your GLP-1', 'other')}
-            style={s.input}
-          />
-          <GButton title="Continue" onPress={() => next(otherName.trim() || 'your GLP-1', 'other')} style={{ marginTop: 12 }} />
-        </FadeSlideIn>
-      ) : null}
-    </Screen>
-  );
+function commas(n: number): string {
+  return n.toLocaleString('en-US');
 }
 
-export function QuizShotScreen({ navigation }: P<'QuizShot'>) {
-  const profile = useStore((st) => st.profile);
-  const setProfile = useStore((st) => st.setProfile);
-  // Nothing is pre-selected: the stored default must not show as an answer the user never gave.
-  const [picked, setPicked] = useState(false);
-  return (
-    <Screen>
-      <BackButton onPress={() => navigation.goBack()} />
-      <ProgressDots step={2} />
-      <Eyebrow>Step 2 of 5</Eyebrow>
-      <H1>Which day do you take your shot?</H1>
-      <Lede>Appetite dips hardest for about 48 hours after. Keep plans around it: your streak is safe on shot day, with tips for the low-appetite days.</Lede>
-      <FadeSlideIn delay={100}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 26 }}>
-          {DAY_LABELS.map((d, i) => (
-            <Pressable
-              key={d}
-              onPress={() => {
-                setProfile({ shotDay: i });
-                setPicked(true);
-              }}
-              style={[
-                s.chip,
-                picked && profile.shotDay === i && { borderColor: colors.blue, backgroundColor: colors.blueSoft },
-              ]}
-            >
-              <Text style={{ color: colors.text, fontSize: 15, fontFamily: font.semibold }}>{d}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </FadeSlideIn>
-      <View style={{ marginTop: 'auto' }}>
-        <GButton
-          title={picked ? 'Continue' : 'Pick your shot day'}
-          disabled={!picked}
-          onPress={() => {
-            track('quiz_step', { step: 2 });
-            navigation.navigate('QuizWeight');
-          }}
-        />
-      </View>
-    </Screen>
-  );
+/**
+ * What the Computing screen works through. Steps only, never numbers: the plan stays a reveal, so
+ * the account step that follows is what opens it.
+ */
+export function analysisSteps(p: Profile): string[] {
+  const picked = HARDEST.filter(([label, word]) => word && p.hardest.includes(label)).map(([, word]) => word);
+  const last =
+    picked.length > 1 ? 'Adding help for what you find hardest' : (picked.length === 1 && HELP_STEP[picked[0]]) || 'Adding help for low-appetite days';
+  return [
+    // App Review 1.4.2: no step reads as working something out from the medication.
+    p.medForm === 'pill' ? 'Planning around your daily pill' : 'Planning around your shot day',
+    'Analyzing your body and goal',
+    'Setting your daily protein goal',
+    'Setting your daily calories',
+    'Planning your strength training',
+    last,
+  ];
 }
 
-export function QuizWeightScreen({ navigation }: P<'QuizWeight'>) {
-  const profile = useStore((st) => st.profile);
-  const setProfile = useStore((st) => st.setProfile);
-  const unit = profile.unit;
-  const shown = weightAmount(profile.weightLb, unit);
-
-  return (
-    <Screen>
-      <BackButton onPress={() => navigation.goBack()} />
-      <ProgressDots step={3} />
-      <Eyebrow>Step 3 of 5</Eyebrow>
-      <H1>Your current weight</H1>
-      <Lede>Your muscle-protection number comes from your body weight, not a calorie budget.</Lede>
-      <View style={s.unitRow}>
-        {(['lb', 'kg'] as const).map((u) => (
-          <Pressable key={u} onPress={() => setProfile({ unit: u })} style={[s.unitBtn, unit === u && s.unitBtnSel]}>
-            <Text style={{ color: unit === u ? '#fff' : colors.text2, fontFamily: font.bold, fontSize: 15 }}>{u}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={s.weightBig}>
-        {shown}
-        <Text style={{ fontSize: 19, color: colors.text2 }}> {unit}</Text>
-      </Text>
-      <Slider
-        minimumValue={unit === 'lb' ? 90 : 40}
-        maximumValue={unit === 'lb' ? 400 : 180}
-        step={unit === 'lb' ? 5 : 1}
-        value={shown}
-        onValueChange={(v: number) => setProfile({ weightLb: unit === 'lb' ? v : Math.round(v / 0.4536) })}
-        minimumTrackTintColor={colors.blue}
-        maximumTrackTintColor={colors.surface2}
-        thumbTintColor={colors.blue}
-      />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={s.scaleLabel}>{unit === 'lb' ? '90 lb' : '40 kg'}</Text>
-        <Text style={s.scaleLabel}>{unit === 'lb' ? '400 lb' : '180 kg'}</Text>
-      </View>
-      <View style={{ marginTop: 'auto' }}>
-        <GButton
-          title="Continue"
-          onPress={() => {
-            track('quiz_step', { step: 3, weightLb: profile.weightLb, unit });
-            navigation.navigate('QuizTrain');
-          }}
-        />
-      </View>
-    </Screen>
-  );
-}
-
-const TRAINS: Array<[string, string]> = [
-  ['Not currently', 'Even two short sessions a week make a real difference.'],
-  ['1-2 times a week', 'Solid base. Your protein floor does the rest.'],
-  ['3+ times a week', 'Great. Your muscle is already fighting back.'],
-];
-
-export function QuizTrainScreen({ navigation }: P<'QuizTrain'>) {
-  const setProfile = useStore((st) => st.setProfile);
-  return (
-    <Screen scroll>
-      <BackButton onPress={() => navigation.goBack()} />
-      <ProgressDots step={4} />
-      <Eyebrow>Step 4 of 5</Eyebrow>
-      <H1>How often do you strength train?</H1>
-      <Lede>Protein protects muscle. Resistance keeps it. Both feed your Muscle Guard score.</Lede>
-      {TRAINS.map(([name, sub], i) => (
-        <FadeSlideIn key={name} delay={i * 60}>
-          <OptionCard
-            title={name}
-            sub={sub}
-            onPress={() => {
-              setProfile({ train: name });
-              track('quiz_step', { step: 4 });
-              navigation.navigate('QuizGoal');
-            }}
-          />
-        </FadeSlideIn>
-      ))}
-    </Screen>
-  );
-}
-
-const GOALS: Array<[string, string]> = [
-  ['Avoid the "skinny-fat" look', 'lose fat, keep shape and strength'],
-  ['Protect my metabolism', 'muscle is what burns calories at rest'],
-  ['Keep the weight off after', 'lean mass is your insurance against regain'],
-];
-
-export function QuizGoalScreen({ navigation }: P<'QuizGoal'>) {
-  const setProfile = useStore((st) => st.setProfile);
-  return (
-    <Screen scroll>
-      <BackButton onPress={() => navigation.goBack()} />
-      <ProgressDots step={5} />
-      <Eyebrow>Step 5 of 5</Eyebrow>
-      <H1>What matters most to you?</H1>
-      {GOALS.map(([name, sub], i) => (
-        <FadeSlideIn key={name} delay={i * 60}>
-          <OptionCard
-            title={name}
-            sub={sub}
-            onPress={() => {
-              setProfile({ goal: name });
-              track('quiz_step', { step: 5 });
-              navigation.navigate('Computing');
-            }}
-          />
-        </FadeSlideIn>
-      ))}
-    </Screen>
-  );
-}
-
-/* ---------- Computing ---------- */
-
-const COMPUTE_LINES = [
-  'Analyzing your medication profile…',
-  'Estimating lean-mass risk at your weight…',
-  'Setting your daily protein floor…',
-];
+/** The last analysis step, by what someone said is hardest (HARDEST's short words). */
+const HELP_STEP: Record<string, string> = {
+  protein: 'Adding easy ways to reach your protein',
+  nausea: 'Adding help for queasy days',
+  constipation: 'Adding help for slow days',
+  tiredness: 'Adding help for tired days',
+  'hunger before your next dose': 'Adding help for hunger before your next dose',
+  muscle: 'Adding your monthly muscle check',
+};
 
 export function ComputingScreen({ navigation }: P<'Computing'>) {
-  const [line, setLine] = useState(0);
+  const profile = useStore((st) => st.profile);
+  const steps = analysisSteps(profile);
+  const [done, setDone] = useState(0);
   // One timer per step. Navigation happens here, never inside a state updater: React may run
   // updaters during render, and navigating from there triggers "Cannot update a component".
   useEffect(() => {
-    const t = setTimeout(() => {
-      if (line + 1 >= COMPUTE_LINES.length) navigation.replace(syncEnabled ? 'SavePlan' : 'Reveal');
-      else setLine(line + 1);
-    }, 850);
+    const t = setTimeout(
+      () => {
+        if (done >= steps.length) navigation.replace(syncEnabled ? 'SavePlan' : 'Reveal');
+        else setDone(done + 1);
+      },
+      done >= steps.length ? 700 : 650
+    );
     return () => clearTimeout(t);
-  }, [line, navigation]);
+  }, [done, steps.length, navigation]);
 
   return (
-    <Screen style={{ alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: colors.text, fontSize: 22, fontFamily: font.heavy, textAlign: 'center' }}>
-        Building your muscle-protection plan
-      </Text>
-      <Text style={{ color: colors.text2, fontSize: 15, fontFamily: font.regular, marginTop: 12 }}>
-        {COMPUTE_LINES[line]}
-      </Text>
+    <Screen style={{ justifyContent: 'center' }}>
+      <View style={s.calcIcon}>
+        <Art name="magnifier" size={50} />
+      </View>
+      <Text style={s.calcTitle}>Analyzing your answers</Text>
+      <Text style={s.calcSub}>Building your plan from the 2025 GLP-1 nutrition guidance</Text>
+      <Card style={{ marginTop: 22, paddingVertical: 4 }}>
+        {steps.map((k, i) => {
+          const state = i < done ? 'done' : i === done ? 'now' : 'todo';
+          return (
+            <View key={k} style={[s.calcRow, i > 0 && s.sep]}>
+              <View
+                style={[
+                  s.calcMark,
+                  state === 'done' && { backgroundColor: colors.greenSoft, borderWidth: 0 },
+                  state === 'now' && { borderWidth: 0 },
+                ]}
+              >
+                {state === 'done' ? <Icon name="checkmark" size={14} color={colors.green} /> : null}
+                {state === 'now' ? <ActivityIndicator size="small" color={colors.blue} /> : null}
+              </View>
+              <Text style={[s.calcKey, state === 'todo' && { color: colors.text3 }]}>{k}</Text>
+            </View>
+          );
+        })}
+      </Card>
     </Screen>
   );
 }
 
 /* ---------- Reveal ---------- */
 
+/** "gentle protein on queasy days, a protein-first breakfast and a monthly muscle check" */
+function helpLine(hardest: string[]): string {
+  const map: Array<[string, string]> = [
+    ['Nausea or an upset stomach', 'gentle protein on queasy days'],
+    ['Eating enough protein', 'a protein-first breakfast'],
+    ['Constipation', 'fibre and fluid tips on slow days'],
+    ['Feeling tired or weak', 'shorter strength sessions on tired days'],
+    ['Hunger coming back before my next dose', 'filling, high-protein snacks'],
+    ['Worried about losing muscle', 'a monthly muscle check'],
+  ];
+  const parts = map.filter(([k]) => hardest.includes(k)).map(([, v]) => v);
+  if (!parts.includes('a monthly muscle check')) parts.push('a monthly muscle check');
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
 export function RevealScreen({ navigation }: P<'Reveal'>) {
   const profile = useStore((st) => st.profile);
-  const floor = floorG(profile.weightLb);
+  const plan = useStore((st) => st.strengthPlan);
+  const floor = floorG(profile);
   const shownFloor = useCountUp(floor);
+  // Already at (or under) the goal: hold the weight rather than plan a loss.
+  const holding = holdingWeight(profile);
+  const cal = dailyCalories(profile, holding);
+  const perWeek = weeklyLossLb(profile);
+  const unit = profile.unit;
+  const pill = profile.medForm === 'pill';
+  const medLine = [
+    `${profile.med}${profile.doseMg !== null ? ` ${formatDose(profile.doseMg)}` : ''}`,
+    pill ? (profile.pillTime ? `${clockLabel(profile.pillTime)} each morning` : 'daily pill') : `${DAY_FULL[profile.shotDay]} shots`,
+    profile.goalLb === null
+      ? null
+      : holding
+        ? `holding ${weightAmount(profile.weightLb, unit)} ${unit}`
+        : `${weightAmount(profile.weightLb, unit)} → ${weightAmount(profile.goalLb, unit)} ${unit}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const tiles: Array<[ArtName, string, string]> = [];
+  if (cal !== null)
+    tiles.push(['lightning', `${commas(cal)} cal`, holding ? 'a day, to hold your weight' : `a day, for about ${perWeek === 0.5 ? '½' : (perWeek ?? 1)} lb a week at first`]);
+  tiles.push(['drumstick', `${perMeal(floor)} g`, 'protein per meal, 3 meals']);
+  tiles.push(['biceps', '3 × 20 min', `strength ${plan.where === 'gym' ? 'at the gym' : 'at home'}, starts this week`]);
+  if (pill && pillHasWait(profile.med)) tiles.push(['timer', '30 min', 'after your pill, then a protein-first breakfast']);
+  else if (pill) tiles.push(['alarm', profile.pillTime ? clockLabel(profile.pillTime) : 'Daily', 'pill reminder each morning']);
+  else
+    tiles.push([
+      'salad',
+      `${smallMeal(floor)} g × 4`,
+      `smaller meals on ${DAY_FULL[profile.shotDay]} and ${DAY_FULL[(profile.shotDay + 1) % 7]}`,
+    ]);
+
   return (
     <Screen scroll>
-      <Eyebrow>Your plan</Eyebrow>
-      <H1>Your muscle-protection number</H1>
+      <Eyebrow>Built for you</Eyebrow>
+      <H1>Your muscle-protection plan</H1>
+      <Text style={s.medLine}>{medLine}</Text>
       <FadeSlideIn delay={80}>
-        <Card style={{ alignItems: 'center', paddingVertical: 30, marginTop: 28 }}>
-          <Text style={{ color: colors.blue, fontSize: 76, fontFamily: font.heavy, letterSpacing: -2, lineHeight: 80 }}>
+        <Card style={{ marginTop: 18, paddingVertical: 18 }}>
+          <Text style={s.cardKicker}>Daily protein goal</Text>
+          <Text style={s.floorBig} testID="reveal-floor">
             {shownFloor}
-            <Text style={{ fontSize: 26 }}>g</Text>
+            <Text style={s.floorG}>g</Text>
+            <Text style={s.floorDay}> a day</Text>
           </Text>
-          <Text style={{ color: colors.text2, fontSize: 14, fontFamily: font.semibold, marginTop: 8 }}>
-            Protein · every day
+          <Text style={s.floorNote}>
+            {profile.heightIn ? 'Set from your weight, height and training' : 'Set from your weight and training'}
           </Text>
         </Card>
       </FadeSlideIn>
-      <FadeSlideIn delay={260}>
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-          <Card style={{ flex: 1, padding: 14 }}>
-            <Text style={s.factV}>{Math.round(floor / 3)}g</Text>
-            <Text style={s.factK}>per meal over 3 meals, realistic on a smaller appetite</Text>
-          </Card>
-          <Card style={{ flex: 1, padding: 14 }}>
-            <Text style={[s.factV, profile.med.length > 12 && { fontSize: 16, lineHeight: 20 }]} numberOfLines={2}>
-              {profile.med}
-            </Text>
-            <Text style={s.factK}>your shot day is built into the plan</Text>
-          </Card>
+      <FadeSlideIn delay={220}>
+        <View style={s.grid}>
+          {tiles.map(([icon, big, sub]) => (
+            <View key={big} style={s.tile}>
+              <Art name={icon} size={34} />
+              <Text style={s.tileBig}>{big}</Text>
+              <Text style={s.tileSub}>{sub}</Text>
+            </View>
+          ))}
         </View>
       </FadeSlideIn>
-      <FadeSlideIn delay={420}>
-        <View style={s.warnNote}>
-          <Text style={{ color: colors.text2, fontSize: 14, fontFamily: font.regular, lineHeight: 22 }}>
-            <Text style={{ color: colors.amber, fontFamily: font.bold }}>Why it matters: </Text>
-            clinical studies show up to 40% of weight lost on GLP-1s can be lean mass. Hitting your protein floor,
-            alongside strength training, is one of the best-supported ways to hold on to muscle.
+      <FadeSlideIn delay={360}>
+        <View style={s.help}>
+          <Icon name="sparkles-outline" size={19} color={colors.blueText} style={{ marginTop: 1 }} />
+          <Text style={s.helpText}>
+            <Text style={{ fontFamily: font.bold, color: colors.text }}>Help for what you picked: </Text>
+            {helpLine(profile.hardest)}.
           </Text>
         </View>
-        <GButton title="See my 12-week projection" onPress={() => navigation.navigate('Projection')} style={{ marginTop: 24 }} />
+        <Text style={s.disclaimer}>Estimates from the Mifflin-St Jeor equation and the 2025 GLP-1 nutrition advisory. Not medical advice.</Text>
+        <SourcesLink topic="protein" style={{ alignSelf: 'center', marginTop: 4 }} />
+        <GButton title="See how to keep it" onPress={() => navigation.navigate('Projection')} style={{ marginTop: 20 }} />
       </FadeSlideIn>
     </Screen>
   );
@@ -534,93 +455,78 @@ export function RevealScreen({ navigation }: P<'Reveal'>) {
 
 export function ProjectionScreen({ navigation }: P<'Projection'>) {
   const profile = useStore((st) => st.profile);
-  const entitled = useStore((st) => st.entitled);
-  const setProfile = useStore((st) => st.setProfile);
   const unit = profile.unit;
-  const onContinue = () => {
-    // Someone who already subscribes (e.g. after "Reset app") skips the paywall.
-    if (entitled) {
-      setProfile({ onboarded: true });
-      navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
-    } else {
-      navigation.navigate('Paywall');
-    }
-  };
-  const { lossDisp, leanDisp } = useMemo(() => {
-    const p = projectionLb(profile.weightLb);
-    const conv = (lb: number) => Math.max(1, weightAmount(lb, unit));
-    return { lossDisp: conv(p.loss), leanDisp: conv(p.lean) };
-  }, [profile.weightLb, unit]);
+  const floor = floorG(profile);
+  // Without a goal (older profiles), show the typical 12-week loss of about 8% of body weight.
+  const goal = profile.goalLb ?? Math.round(profile.weightLb * 0.92);
+  const split = lossSplit(profile.weightLb, goal, profile.med);
+  const lean = leanShare(profile.med);
+  const show = (v: number) => Math.max(1, weightAmount(v, unit));
+  const onMed = lean.drugWord ? profile.med : 'a GLP-1';
+  const ratio = lean.share === 0.25 ? 'about 1 in 4' : 'nearly 2 in 5';
+  // Already at a healthy weight: there's no loss to chart, so the screen is about keeping muscle.
+  const holding = holdingWeight(profile);
+  // Next: the optional strength baseline, which then leads on to the paywall (or home for subscribers).
+  const onContinue = () => navigation.navigate('CheckIntro', { from: 'onboarding' });
 
   return (
     <Screen scroll>
       <BackButton onPress={() => navigation.goBack()} />
-      <Eyebrow style={{ marginTop: 14 }}>Your next 12 weeks</Eyebrow>
-      <H1>
-        Same {lossDisp} {unit} loss. Very different bodies.
-      </H1>
-      <Lede>In a major GLP-1 trial, 38% of the weight people lost was lean mass. Protein and strength training are the levers you control.</Lede>
-      <FadeSlideIn delay={100}>
-        <View style={{ marginTop: 20 }}>
-          <ProjectionChart loss={lossDisp} lean={leanDisp} unit={unit} />
+      <Eyebrow style={{ marginTop: 14 }}>{holding ? 'Holding your weight' : `Your ${show(split.loss)} ${unit} goal`}</Eyebrow>
+      <H1>{holding ? 'Keep the muscle you have.' : 'Lose the fat. Keep the muscle.'}</H1>
+      <Lede>
+        {holding
+          ? "GLP-1s cut your appetite, so it's easy to eat too little protein and lose muscle without meaning to. Your protein goal and 3 short strength sessions a week help protect what you have."
+          : `On ${onMed}, ${ratio} ${unit} lost is lean mass. For your goal, that's ${show(split.lean)} ${unit}. Strength training and protein change that math.`}
+      </Lede>
+      {holding ? null : (
+        <FadeSlideIn delay={100}>
+          <Card style={{ marginTop: 20, paddingHorizontal: 12, paddingTop: 16 }}>
+            <Text style={s.chartTitle}>
+              Where your {show(split.loss)} {unit} could come from
+            </Text>
+            <LeanColumns loss={show(split.loss)} lean={show(split.lean)} unit={unit} typical={`Typical on ${onMed}`} trial={lean.trial} />
+          </Card>
+        </FadeSlideIn>
+      )}
+      <FadeSlideIn delay={260}>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+          <Card style={{ flex: 1, padding: 14 }}>
+            <Text style={[s.statBig, { color: colors.flameDeep }]}>88%</Text>
+            <Text style={s.statSub}>of GLP-1 users in a 2026 study ate under 0.9 g of protein per kg a day</Text>
+          </Card>
+          <Card style={{ flex: 1, padding: 14 }}>
+            <Text style={[s.statBig, { color: colors.blue }]}>{floor} g</Text>
+            <Text style={s.statSub}>your daily protein goal, set from your weight, height and training</Text>
+          </Card>
         </View>
-      </FadeSlideIn>
-      <FadeSlideIn delay={280}>
-        <Text style={s.disclaimer}>
-          Typical split from the STEP 1 trial (62% fat, 38% lean mass). The 12-week loss is illustrative, not a
-          prediction, and your results will vary. Talk to your prescriber about your goals.
-        </Text>
-        <GButton title={entitled ? 'Go to my plan' : 'Protect my 12 weeks'} onPress={onContinue} style={{ marginTop: 18 }} />
+        {holding ? (
+          <Text style={s.disclaimer}>Source: San Raffaele Hospital, European Congress on Obesity 2026 (conference abstract). Averages, not a prediction for you.</Text>
+        ) : (
+          <Text style={s.disclaimer}>
+            Sources: {lean.trial === 'SURMOUNT-1' ? 'SURMOUNT-1 body-composition substudy (tirzepatide)' : 'STEP 1 trial (semaglutide)'}. Sardeli 2018: 6
+            trials in older adults with obesity (average age over 57), lifting 3 times a week while dieting. San Raffaele Hospital, European Congress on
+            Obesity 2026 (conference abstract).
+            Averages, not a prediction for you.
+          </Text>
+        )}
+        <SourcesLink topic={holding ? 'protein' : 'lean-mass'} style={{ alignSelf: 'center', marginTop: 4 }} />
+        <GButton title="Protect my muscle" onPress={onContinue} style={{ marginTop: 18 }} />
       </FadeSlideIn>
     </Screen>
   );
 }
 
 const s = StyleSheet.create({
-  previewPhoto: { position: 'absolute', left: 20, top: 0, width: 220, height: 170, borderRadius: 24 },
-  previewCard: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    padding: 12,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-  },
-  previewMacro: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 10, backgroundColor: colors.surface2 },
-  previewTile: {
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  previewTileLabel: { color: colors.text2, fontSize: 13, fontFamily: font.semibold, marginTop: 2 },
-  previewDay: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5 },
-  inputLabel: { color: colors.text, fontSize: 16, fontFamily: font.bold, marginTop: 18 },
-  input: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    padding: 14,
-    color: colors.text,
-    fontSize: 17,
-    fontFamily: font.regular,
-    marginTop: 10,
-  },
-  logo: { color: colors.text, fontSize: 21, fontFamily: font.heavy, textAlign: 'center', marginTop: 12 },
+  logo: { alignSelf: 'center', marginTop: 8 },
   slideTitle: {
     color: colors.text,
-    fontSize: 30,
+    fontSize: 29,
     fontFamily: font.heavy,
     letterSpacing: -0.7,
-    lineHeight: 36,
+    lineHeight: 35,
     textAlign: 'center',
-    marginTop: 34,
+    marginTop: 30,
     paddingHorizontal: 8,
   },
   slideSub: {
@@ -632,52 +538,44 @@ const s = StyleSheet.create({
     marginTop: 12,
     paddingHorizontal: 12,
   },
-  chip: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  unitRow: {
-    flexDirection: 'row',
+  previewCard: { borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.lineStrong },
+  previewPhoto: { position: 'absolute', left: 20, top: 0, width: 220, height: 170, borderRadius: 24 },
+  previewMacro: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 10, backgroundColor: colors.surface2 },
+  planRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
+  planIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.blueSoft, alignItems: 'center', justifyContent: 'center' },
+  planTitle: { color: colors.text, fontSize: 14.5, fontFamily: font.bold },
+  planSub: { color: colors.text2, fontSize: 12.5, fontFamily: font.regular, marginTop: 1, lineHeight: 17 },
+  miniRing: { color: colors.blueText, fontSize: 12, fontFamily: font.heavy },
+  sep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineStrong },
+  calcIcon: {
     alignSelf: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    padding: 4,
-    width: 150,
-    marginTop: 28,
+    width: 86,
+    height: 86,
+    borderRadius: 43,
+    borderWidth: 5,
+    borderColor: colors.blueSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  unitBtn: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
-  unitBtnSel: { backgroundColor: colors.blue },
-  weightBig: {
-    color: colors.text,
-    fontSize: 64,
-    fontFamily: font.heavy,
-    letterSpacing: -2,
-    textAlign: 'center',
-    marginVertical: 22,
-  },
-  scaleLabel: { color: colors.text2, fontSize: 13, fontFamily: font.regular },
-  factV: { color: colors.text, fontSize: 20, fontFamily: font.heavy, letterSpacing: -0.4 },
-  factK: { color: colors.text2, fontSize: 13, fontFamily: font.regular, marginTop: 3, lineHeight: 18 },
-  warnNote: {
-    marginTop: 14,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,180,84,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,180,84,0.25)',
-  },
-  disclaimer: {
-    color: colors.text3,
-    fontSize: 13,
-    fontFamily: font.regular,
-    lineHeight: 18,
-    marginTop: 14,
-    textAlign: 'center',
-  },
+  calcTitle: { color: colors.text, fontSize: 24, fontFamily: font.heavy, textAlign: 'center', marginTop: 18 },
+  calcSub: { color: colors.text2, fontSize: 15, fontFamily: font.regular, textAlign: 'center', lineHeight: 21, marginTop: 8, paddingHorizontal: 12 },
+  calcRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  calcMark: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
+  calcKey: { flex: 1, color: colors.text, fontSize: 14.5, fontFamily: font.semibold },
+  medLine: { color: colors.text2, fontSize: 14.5, fontFamily: font.regular, marginTop: 6 },
+  cardKicker: { color: colors.text2, fontSize: 14, fontFamily: font.semibold },
+  floorBig: { color: colors.blue, fontSize: 64, lineHeight: 72, fontFamily: font.heavy, letterSpacing: -2, marginTop: 6 },
+  floorG: { fontSize: 26, letterSpacing: 0 },
+  floorDay: { color: colors.text2, fontSize: 17, fontFamily: font.semibold, letterSpacing: 0 },
+  floorNote: { color: colors.text2, fontSize: 13.5, fontFamily: font.regular, marginTop: 4 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 },
+  tile: { flexGrow: 1, flexBasis: '46%', padding: 14, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  tileBig: { color: colors.text, fontSize: 20, fontFamily: font.heavy, letterSpacing: -0.4, marginTop: 10 },
+  tileSub: { color: colors.text2, fontSize: 13, fontFamily: font.regular, lineHeight: 18, marginTop: 2 },
+  help: { flexDirection: 'row', gap: 10, marginTop: 12, padding: 14, borderRadius: 16, backgroundColor: colors.blueSoft },
+  helpText: { flex: 1, color: colors.text2, fontSize: 14, fontFamily: font.regular, lineHeight: 20 },
+  disclaimer: { color: colors.text3, fontSize: 12.5, fontFamily: font.regular, lineHeight: 17, marginTop: 12, textAlign: 'center' },
+  chartTitle: { color: colors.text, fontSize: 16, fontFamily: font.bold, paddingHorizontal: 6 },
+  statBig: { fontSize: 26, fontFamily: font.heavy, letterSpacing: -0.6 },
+  statSub: { color: colors.text2, fontSize: 13, fontFamily: font.regular, lineHeight: 18, marginTop: 4 },
 });

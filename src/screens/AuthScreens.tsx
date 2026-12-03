@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../components/Icon';
+import { Art } from '../components/Art';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, font } from '../theme';
@@ -9,21 +10,27 @@ import { Screen, GButton, GhostButton, Eyebrow, H1, Lede, BackButton, InsightCar
 import { useStore } from '../store';
 import {
   syncEnabled,
-  emailSignInEnabled,
+  accountRequired,
   googleSignInEnabled,
   appleSignInAvailable,
   signInWithApple,
   signInWithGoogle,
-  sendCode,
-  verifyCode,
+  signUpWithEmail,
+  confirmEmail,
+  resendConfirmation,
+  signInWithEmail,
+  sendPasswordReset,
+  resetPassword,
+  MIN_PASSWORD,
   completeSignIn,
   currentUser,
-  marketingOptInDefault,
   type SignupSource,
 } from '../lib/sync';
 import { track } from '../lib/analytics';
 import { designCapture } from '../lib/designCapture';
 import type { RootStackParamList } from '../nav';
+import { Field } from '../components/Field';
+import { ASK_HEARD_FROM } from '../lib/heardFrom';
 
 /* ---------- shared pieces ---------- */
 
@@ -44,12 +51,12 @@ function useAppleAvailable(): boolean | null {
  * Apple's own button (App Review expects it for Sign in with Apple). It can't show a spinner, so a
  * status line replaces it while the account is being set up.
  */
-function AppleButton({ busy, onPress }: { busy: boolean; onPress: () => void }) {
+function AppleButton({ busy, onPress, busyText = 'Saving your plan…' }: { busy: boolean; onPress: () => void; busyText?: string }) {
   if (busy) {
     return (
       <View style={[a.appleBusy]}>
         <ActivityIndicator color={colors.text} />
-        <Text style={a.appleBusyText}>Saving your plan…</Text>
+        <Text style={a.appleBusyText}>{busyText}</Text>
       </View>
     );
   }
@@ -57,7 +64,7 @@ function AppleButton({ busy, onPress }: { busy: boolean; onPress: () => void }) 
     // Design-capture stand-in: Apple's button only exists on iOS.
     return (
       <Pressable onPress={onPress} style={[a.apple, a.appleWeb]}>
-        <Ionicons name="logo-apple" size={20} color="#000" />
+        <Icon name="logo-apple" size={20} color="#FFFFFF" />
         <Text style={a.appleWebText}>Continue with Apple</Text>
       </Pressable>
     );
@@ -65,7 +72,7 @@ function AppleButton({ busy, onPress }: { busy: boolean; onPress: () => void }) 
   return (
     <AppleAuthentication.AppleAuthenticationButton
       buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-      buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+      buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
       cornerRadius={16}
       style={a.apple}
       onPress={onPress}
@@ -73,35 +80,23 @@ function AppleButton({ busy, onPress }: { busy: boolean; onPress: () => void }) 
   );
 }
 
-function ConsentRow({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <Pressable
-      onPress={() => onChange(!value)}
-      style={a.consent}
-      hitSlop={6}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: value }}
-    >
-      <Ionicons name={value ? 'checkbox' : 'square-outline'} size={18} color={value ? colors.blue : colors.text3} />
-      <Text style={a.consentText}>Email me protein tips and offers. Unsubscribe anytime.</Text>
-    </Pressable>
-  );
-}
+type Outcome = 'restored' | 'backed_up';
 
 /**
- * Runs Apple sign-in end to end. Returns true when signed in, false when the user backed out.
- * Errors are shown here so every screen reports them the same way.
+ * Runs Apple sign-in end to end. Resolves with what happened to the data (a backup restored, or
+ * this phone backed up), or null when the user backed out. Errors are shown here so every screen
+ * reports them the same way.
  */
-async function appleFlow(source: SignupSource, marketingOptIn: boolean): Promise<boolean> {
+async function appleFlow(source: SignupSource): Promise<Outcome | null> {
   try {
     const res = await signInWithApple();
-    if (!res) return false;
-    await completeSignIn({ source, marketingOptIn, firstName: res.firstName });
+    if (!res) return null;
+    const outcome = await completeSignIn({ source, firstName: res.firstName });
     track('sign_in', { method: 'apple', source });
-    return true;
+    return outcome;
   } catch (e: any) {
     Alert.alert("Couldn't sign in", e?.message ?? 'Try again in a moment.');
-    return false;
+    return null;
   }
 }
 
@@ -131,35 +126,104 @@ function GoogleButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-async function googleFlow(source: SignupSource, marketingOptIn: boolean): Promise<boolean> {
+async function googleFlow(source: SignupSource): Promise<Outcome | null> {
   try {
     const res = await signInWithGoogle();
-    if (!res) return false;
-    await completeSignIn({ source, marketingOptIn, firstName: res.firstName });
+    if (!res) return null;
+    const outcome = await completeSignIn({ source, firstName: res.firstName });
     track('sign_in', { method: 'google', source });
-    return true;
+    return outcome;
   } catch (e: any) {
     Alert.alert("Couldn't sign in", e?.message ?? 'Try again in a moment.');
-    return false;
+    return null;
   }
 }
 
-/* ---------- Save your plan (after the plan is built, before it's revealed) ---------- */
+/** Same size and outline as the Google button, so the three ways in read as equals. */
+function EmailButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [a.email, pressed && { opacity: 0.85 }]}
+      accessibilityRole="button"
+      accessibilityLabel="Continue with email"
+    >
+      <Icon name="mail-outline" size={20} color={colors.text} />
+      <Text style={a.emailText}>Continue with email</Text>
+    </Pressable>
+  );
+}
+
+/** A password box with a show/hide eye, since a mistyped hidden password is the usual failure. */
+function PasswordField({
+  value,
+  onChangeText,
+  placeholder,
+  onSubmitEditing,
+}: {
+  value: string;
+  onChangeText: (v: string) => void;
+  placeholder: string;
+  onSubmitEditing: () => void;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <View style={{ marginTop: 12, justifyContent: 'center' }}>
+      <Field
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.text3}
+        secureTextEntry={!shown}
+        autoCapitalize="none"
+        autoCorrect={false}
+        textContentType="password"
+        returnKeyType="go"
+        onSubmitEditing={onSubmitEditing}
+        style={[s.input, { marginTop: 0, paddingRight: 52 }]}
+      />
+      <Pressable
+        onPress={() => setShown((v) => !v)}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+        style={a.eye}
+      >
+        <Icon name={shown ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.text3} />
+      </Pressable>
+    </View>
+  );
+}
+
+const validEmail = (addr: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(addr);
+
+/** Where someone belongs once signed in: the quiz, their plan, or the paywall. */
+function homeFor(): 'QuizMed' | 'Home' | 'Paywall' {
+  // Access is decided by the App Store subscription on this Apple ID, never by the backup.
+  const st = useStore.getState();
+  return !st.profile.onboarded ? 'QuizMed' : st.entitled ? 'Home' : 'Paywall';
+}
+
+/** After the account step: "Where did you hear about Keep?" the first time, then the plan. */
+function afterAccount(): 'HeardFrom' | 'Reveal' {
+  return ASK_HEARD_FROM && useStore.getState().profile.heardFrom === null ? 'HeardFrom' : 'Reveal';
+}
+
+/* ---------- Create your account (after the plan is built, before it's revealed) ---------- */
 
 type SavePlanProps = NativeStackScreenProps<RootStackParamList, 'SavePlan'>;
 
 /**
- * The account ask sits at peak intent: the quiz is done and the plan is one tap away. Capturing the
- * account before the paywall is what makes "you left your plan behind" emails possible. "Not now"
- * stays, because App Review requires the app to work without an account.
+ * The account ask sits at peak intent: the quiz is done and the plan is one tap away. Everyone needs
+ * an account, so the plan is backed up before the paywall and before anything else can go wrong.
+ * "Not now" only exists when accounts are off (design captures).
  */
 export function SavePlanScreen({ navigation }: SavePlanProps) {
   const apple = useAppleAvailable();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [optIn, setOptIn] = useState(marketingOptInDefault);
+  const [pending, setPending] = useState<'apple' | 'google' | null>(null);
   const mounted = useRef(true);
-  const toReveal = () => navigation.replace('Reveal');
+  const toPlan = () => navigation.replace(afterAccount());
 
   useEffect(() => {
     let active = true;
@@ -170,218 +234,312 @@ export function SavePlanScreen({ navigation }: SavePlanProps) {
     };
   }, []);
 
-  const nothingToOffer =
-    !syncEnabled || signedIn === true || (apple === false && !emailSignInEnabled && !googleSignInEnabled);
+  // Already signed in (or accounts are off): straight on to the plan.
+  const skip = !syncEnabled || signedIn === true;
   useEffect(() => {
-    // Signed in already: leave at once. Otherwise wait until both checks have answered.
-    if (nothingToOffer && (!syncEnabled || signedIn === true || (signedIn !== null && apple !== null))) toReveal();
+    if (skip) toPlan();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nothingToOffer, signedIn, apple]);
+  }, [skip]);
 
-  if (!syncEnabled || apple === null || signedIn === null || nothingToOffer) {
+  if (skip || apple === null || signedIn === null) {
     return <View style={{ flex: 1, backgroundColor: colors.ground }} />;
   }
 
-  const run = (flow: typeof appleFlow) => async () => {
-    if (busy) return;
-    setBusy(true);
-    const ok = await flow('save_plan', optIn);
+  const run = (method: 'apple' | 'google') => async () => {
+    if (pending) return;
+    setPending(method);
+    const outcome = await (method === 'apple' ? appleFlow : googleFlow)('save_plan');
     if (!mounted.current) return;
-    setBusy(false);
-    if (ok) toReveal();
+    setPending(null);
+    if (!outcome) return;
+    // Someone who already had a plan gets theirs back; a new account carries on with this one.
+    if (outcome === 'restored') navigation.reset({ index: 0, routes: [{ name: homeFor() }] });
+    else toPlan();
   };
-  const onApple = run(appleFlow);
-  const onGoogle = run(googleFlow);
+  const toEmail = (mode: 'create' | 'login') => navigation.navigate('SignIn', { source: 'save_plan', next: afterAccount(), mode });
 
   return (
     <Screen>
       <View style={{ flex: 1, justifyContent: 'center' }}>
         <View style={a.iconWrap}>
-          <Ionicons name="shield-checkmark" size={52} color={colors.blue} />
+          <Art name="shield" size={72} />
         </View>
         <Eyebrow style={{ textAlign: 'center', marginTop: 24 }}>Your plan is ready</Eyebrow>
-        <H1 style={{ textAlign: 'center' }}>Save your plan</H1>
+        <H1 style={{ textAlign: 'center' }}>Create your account to see your plan</H1>
         <Lede style={{ textAlign: 'center' }}>
-          Keep your protein floor, meals and streak backed up, and bring them to any new phone.
+          Your protein goal, calorie target and strength plan are ready. Your account keeps them backed up on any phone.
         </Lede>
       </View>
-      {apple ? <AppleButton busy={busy} onPress={onApple} /> : null}
-      {googleSignInEnabled && !busy ? (
-        <View style={{ marginTop: 10 }}>
-          <GoogleButton onPress={onGoogle} />
+      {apple ? <AppleButton busy={pending === 'apple'} onPress={run('apple')} /> : null}
+      {googleSignInEnabled && pending !== 'apple' ? (
+        <View style={{ marginTop: apple ? 10 : 0 }}>
+          <GoogleButton onPress={run('google')} />
         </View>
       ) : null}
-      {emailSignInEnabled && !busy ? (
-        <GhostButton
-          title="Use email instead"
-          onPress={() => navigation.navigate('SignIn', { source: 'save_plan', next: 'Reveal', marketingOptIn: optIn })}
-        />
+      {!pending ? (
+        <View style={{ marginTop: 10 }}>
+          <EmailButton onPress={() => toEmail('create')} />
+        </View>
       ) : null}
-      <ConsentRow value={optIn} onChange={setOptIn} />
-      {!busy ? <GhostButton title="Not now" onPress={toReveal} /> : null}
+      {!pending ? <GhostButton title="Already have an account? Log in" onPress={() => toEmail('login')} /> : null}
+      {!pending && !accountRequired ? <GhostButton title="Not now" onPress={toPlan} /> : null}
     </Screen>
   );
 }
 
-/* ---------- Sign in (Welcome "I already have an account", Settings, email fallback) ---------- */
+/* ---------- Log in / create account (Welcome, the signed-out app, the email door) ---------- */
 
 type SignInProps = NativeStackScreenProps<RootStackParamList, 'SignIn'>;
 
-export function SignInScreen({ navigation, route }: SignInProps) {
-  const source: SignupSource = route.params?.source ?? 'settings';
-  const apple = useAppleAvailable();
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [stage, setStage] = useState<'email' | 'code'>('email');
-  const [busy, setBusy] = useState(false);
-  const [optIn, setOptIn] = useState(route.params?.marketingOptIn ?? marketingOptInDefault());
-  const showConsent = route.params?.marketingOptIn === undefined;
+type Stage = 'form' | 'verify' | 'forgot' | 'reset';
 
-  const finish = () => {
+export function SignInScreen({ navigation, route }: SignInProps) {
+  // Without params this is the app opening signed out: log in, with a way to create an account.
+  const source: SignupSource = route.params?.source ?? 'welcome';
+  const [mode, setMode] = useState<'create' | 'login'>(route.params?.mode ?? 'login');
+  const apple = useAppleAvailable();
+  const [stage, setStage] = useState<Stage>('form');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [pending, setPending] = useState<'apple' | 'google' | 'email' | null>(null);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    []
+  );
+  const addr = email.trim().toLowerCase();
+  const create = mode === 'create';
+
+  const finish = (outcome: Outcome) => {
     const next = route.params?.next;
-    if (next) {
-      navigation.reset({ index: 0, routes: [{ name: next }] });
-      return;
-    }
-    // Access is decided by the App Store subscription on this Apple ID, never by the backup.
-    const st = useStore.getState();
-    const to = !st.profile.onboarded ? 'QuizMed' : st.entitled ? 'Home' : 'Paywall';
-    navigation.reset({ index: 0, routes: [{ name: to }] });
+    // A restored plan goes where it belongs; a new account carries on from where it was made.
+    navigation.reset({ index: 0, routes: [{ name: next && outcome !== 'restored' ? next : homeFor() }] });
   };
 
-  // Apple is the only door while email is off: show nothing until we know whether it exists.
-  if (syncEnabled && apple === null && !emailSignInEnabled && !googleSignInEnabled) {
-    return <View style={{ flex: 1, backgroundColor: colors.ground }} />;
-  }
+  /** Runs one step with the busy state and error alert every step shares. */
+  const step = async (title: string, fn: () => Promise<void>) => {
+    if (pending) return;
+    setPending('email');
+    try {
+      await fn();
+    } catch (e: any) {
+      Alert.alert(title, e?.message ?? 'Try again in a moment.');
+    } finally {
+      if (mounted.current) setPending(null);
+    }
+  };
 
-  if (!syncEnabled || (apple === false && !emailSignInEnabled && !googleSignInEnabled)) {
+  const signedIn = async () => {
+    const outcome = await completeSignIn({ source });
+    track('sign_in', { method: 'email', source });
+    finish(outcome);
+  };
+
+  if (!syncEnabled) {
     return (
       <Screen>
         <BackButton onPress={() => navigation.goBack()} />
         <Eyebrow style={{ marginTop: 14 }}>Accounts</Eyebrow>
         <H1>No account needed</H1>
-        <Lede>
-          Keep stores everything privately on this phone, so there's nothing to sign in to. Cloud backup is on the
-          way in a future update.
-        </Lede>
+        <Lede>Keep stores everything privately on this phone, so there's nothing to sign in to.</Lede>
         <GButton title="Got it" onPress={() => navigation.goBack()} style={{ marginTop: 24 }} />
       </Screen>
     );
   }
+  // Wait for the Apple check so the buttons don't jump in after the screen appears.
+  if (apple === null) return <View style={{ flex: 1, backgroundColor: colors.ground }} />;
 
-  const run = (flow: typeof appleFlow) => async () => {
-    if (busy) return;
-    setBusy(true);
-    const ok = await flow(source, optIn);
-    setBusy(false);
-    if (ok) finish();
-  };
-  const onApple = run(appleFlow);
-  const onGoogle = run(googleFlow);
-
-  const onSend = async () => {
-    const addr = email.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(addr)) {
-      Alert.alert('Check the address', 'Enter a valid email.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await sendCode(addr);
-      setStage('code');
-    } catch (e: any) {
-      Alert.alert('Could not send code', e?.message ?? 'Try again in a minute.');
-    } finally {
-      setBusy(false);
-    }
+  const sso = (method: 'apple' | 'google') => async () => {
+    if (pending) return;
+    setPending(method);
+    const outcome = await (method === 'apple' ? appleFlow : googleFlow)(source);
+    if (!mounted.current) return;
+    setPending(null);
+    if (outcome) finish(outcome);
   };
 
-  const onVerify = async () => {
-    if (code.trim().length < 6) return;
-    setBusy(true);
-    try {
-      await verifyCode(email.trim().toLowerCase(), code.trim());
-      await completeSignIn({ source, marketingOptIn: optIn });
-      track('sign_in', { method: 'email', source });
-      finish();
-    } catch (e: any) {
-      Alert.alert('Code not accepted', e?.message ?? 'Check the 6-digit code and try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const submit = () =>
+    step(create ? "Couldn't create your account" : "Couldn't log you in", async () => {
+      if (!validEmail(addr)) throw new Error('Enter a valid email address.');
+      if (create && password.length < MIN_PASSWORD) throw new Error(`Choose a password with at least ${MIN_PASSWORD} characters.`);
+      if (!create && !password) throw new Error('Enter your password.');
+      if (create) {
+        if ((await signUpWithEmail(addr, password)) === 'confirm') {
+          setCode('');
+          setStage('verify');
+          return;
+        }
+      } else {
+        await signInWithEmail(addr, password);
+      }
+      await signedIn();
+    });
+
+  const verify = () =>
+    step('Code not accepted', async () => {
+      if (code.trim().length < 6) throw new Error('Enter the code from the email.');
+      await confirmEmail(addr, code.trim());
+      await signedIn();
+    });
+
+  const sendReset = () =>
+    step("Couldn't send the code", async () => {
+      if (!validEmail(addr)) throw new Error('Enter the email address of your account.');
+      await sendPasswordReset(addr);
+      setCode('');
+      setPassword('');
+      setStage('reset');
+    });
+
+  const saveNewPassword = () =>
+    step("Couldn't reset your password", async () => {
+      if (code.trim().length < 6) throw new Error('Enter the code from the email.');
+      if (password.length < MIN_PASSWORD) throw new Error(`Choose a password with at least ${MIN_PASSWORD} characters.`);
+      await resetPassword(addr, code.trim(), password);
+      await signedIn();
+    });
+
+  const resendSignupCode = () =>
+    step("Couldn't send a new code", async () => {
+      await resendConfirmation(addr);
+      Alert.alert('Code sent', `A new code is on its way to ${addr}.`);
+    });
+
+  const emailField = (
+    <Field
+      placeholder="Email"
+      placeholderTextColor={colors.text3}
+      style={s.input}
+      keyboardType="email-address"
+      autoCapitalize="none"
+      autoCorrect={false}
+      autoComplete="email"
+      textContentType="emailAddress"
+      value={email}
+      onChangeText={setEmail}
+    />
+  );
+  const codeField = (
+    <Field
+      placeholder="Code"
+      placeholderTextColor={colors.text3}
+      style={[s.input, s.code]}
+      keyboardType="number-pad"
+      textContentType="oneTimeCode"
+      autoComplete="one-time-code"
+      maxLength={10}
+      value={code}
+      onChangeText={setCode}
+    />
+  );
+  const busy = pending !== null;
+
+  if (stage === 'verify') {
+    return (
+      <Screen scroll>
+        <BackButton onPress={() => setStage('form')} />
+        <Eyebrow style={{ marginTop: 14 }}>Check your email</Eyebrow>
+        <H1>Confirm your email</H1>
+        <Lede>Enter the code we sent to {addr}. It can take a minute, so check spam too.</Lede>
+        {codeField}
+        <GButton title={busy ? 'Checking…' : 'Confirm'} onPress={verify} disabled={busy} style={{ marginTop: 18 }} />
+        <GhostButton title="Send a new code" onPress={resendSignupCode} />
+      </Screen>
+    );
+  }
+
+  if (stage === 'forgot') {
+    return (
+      <Screen scroll>
+        <BackButton onPress={() => setStage('form')} />
+        <Eyebrow style={{ marginTop: 14 }}>Reset your password</Eyebrow>
+        <H1>Forgot your password?</H1>
+        <Lede>Enter the email of your account and we'll send you a code to set a new password.</Lede>
+        {emailField}
+        <GButton title={busy ? 'Sending…' : 'Email me a code'} onPress={sendReset} disabled={busy} style={{ marginTop: 18 }} />
+      </Screen>
+    );
+  }
+
+  if (stage === 'reset') {
+    return (
+      <Screen scroll>
+        <BackButton onPress={() => setStage('forgot')} />
+        <Eyebrow style={{ marginTop: 14 }}>Check your email</Eyebrow>
+        <H1>Set a new password</H1>
+        <Lede>Enter the code we sent to {addr}, then choose a new password.</Lede>
+        {codeField}
+        <PasswordField
+          value={password}
+          onChangeText={setPassword}
+          placeholder={`New password (${MIN_PASSWORD}+ characters)`}
+          onSubmitEditing={saveNewPassword}
+        />
+        <GButton title={busy ? 'Saving…' : 'Save and log in'} onPress={saveNewPassword} disabled={busy} style={{ marginTop: 18 }} />
+        <GhostButton title="Send a new code" onPress={sendReset} />
+      </Screen>
+    );
+  }
 
   return (
-    <Screen>
-      <BackButton onPress={() => (stage === 'code' ? setStage('email') : navigation.goBack())} />
-      <Eyebrow style={{ marginTop: 14 }}>{stage === 'email' ? 'Sign in or create account' : 'Check your email'}</Eyebrow>
-      {stage === 'email' ? (
-        <>
-          <H1>Back up your plan</H1>
-          <Lede>New or returning, it's the same door. Your plan, meals and streak restore on any phone.</Lede>
-          {apple ? (
-            <View style={{ marginTop: 24 }}>
-              <AppleButton busy={busy} onPress={onApple} />
-            </View>
-          ) : null}
-          {googleSignInEnabled && !busy ? (
-            <View style={{ marginTop: apple ? 10 : 24 }}>
-              <GoogleButton onPress={onGoogle} />
-            </View>
-          ) : null}
-          {emailSignInEnabled ? (
-            <>
-              {apple || googleSignInEnabled ? <Text style={a.or}>or use email</Text> : null}
-              <TextInput
-                placeholder="you@email.com"
-                placeholderTextColor={colors.text3}
-                style={s.input}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoComplete="email"
-                value={email}
-                onChangeText={setEmail}
-              />
-              <GButton title={busy ? 'Sending…' : 'Email me a code'} onPress={onSend} disabled={busy} style={{ marginTop: 14 }} />
-            </>
-          ) : null}
-          {showConsent ? <ConsentRow value={optIn} onChange={setOptIn} /> : null}
-        </>
-      ) : (
-        <>
-          <H1>Enter the 6-digit code</H1>
-          <Lede>Sent to {email.trim()}. It can take a minute, so check spam if it's shy.</Lede>
-          <TextInput
-            placeholder="123456"
-            placeholderTextColor={colors.text3}
-            style={[s.input, { letterSpacing: 8, fontSize: 22, textAlign: 'center', fontFamily: font.bold }]}
-            keyboardType="number-pad"
-            maxLength={6}
-            value={code}
-            onChangeText={setCode}
-          />
-          <GButton title={busy ? 'Checking…' : 'Sign in'} onPress={onVerify} disabled={busy} style={{ marginTop: 18 }} />
-          <GhostButton title="Resend code" onPress={onSend} />
-        </>
-      )}
-      <InsightCard style={{ marginTop: 'auto' }}>
-        <Ionicons name="lock-closed" size={12} color={colors.blue} />{' '}
+    <Screen scroll>
+      {navigation.canGoBack() ? <BackButton onPress={() => navigation.goBack()} /> : null}
+      <Eyebrow style={{ marginTop: 14 }}>{create ? 'Create your account' : 'Welcome back'}</Eyebrow>
+      <H1>{create ? 'Save your plan' : 'Log in to Keep'}</H1>
+      <Lede>
+        {create
+          ? 'Your plan, meals and progress stay backed up, and come back on any new phone.'
+          : 'Use the same way you signed up: Apple, Google or your email.'}
+      </Lede>
+      {apple ? (
+        <View style={{ marginTop: 24 }}>
+          <AppleButton busy={pending === 'apple'} onPress={sso('apple')} busyText={create ? 'Saving your plan…' : 'Signing you in…'} />
+        </View>
+      ) : null}
+      {googleSignInEnabled && pending !== 'apple' ? (
+        <View style={{ marginTop: apple ? 10 : 24 }}>
+          <GoogleButton onPress={sso('google')} />
+        </View>
+      ) : null}
+      {apple || googleSignInEnabled ? <Text style={a.or}>or use email</Text> : null}
+      {emailField}
+      <PasswordField
+        value={password}
+        onChangeText={setPassword}
+        placeholder={create ? `Password (${MIN_PASSWORD}+ characters)` : 'Password'}
+        onSubmitEditing={submit}
+      />
+      <GButton
+        title={pending === 'email' ? (create ? 'Creating your account…' : 'Logging in…') : create ? 'Create account' : 'Log in'}
+        onPress={submit}
+        disabled={busy}
+        style={{ marginTop: 16 }}
+      />
+      {!create ? <GhostButton title="Forgot password?" onPress={() => setStage('forgot')} /> : null}
+      <GhostButton
+        title={create ? 'Already have an account? Log in' : 'New to Keep? Create an account'}
+        onPress={() => setMode(create ? 'login' : 'create')}
+      />
+      <InsightCard icon="lock-closed" style={{ marginTop: 20 }}>
         <Text style={{ color: colors.text, fontFamily: font.bold }}>Private by design: </Text>
-        your plan and meals sync to your account only. Delete your account anytime in Settings.
+        your plan and logs sync to your account only. Delete your account anytime in Settings.
       </InsightCard>
     </Screen>
   );
 }
 
-/* ---------- Back up your progress (after purchase, for anyone who skipped "Save your plan") ---------- */
+/* ---------- Back up your progress (after purchase, for anyone not signed in yet) ---------- */
 
 type SaveProgressProps = NativeStackScreenProps<RootStackParamList, 'SaveProgress'>;
 
+/** With accounts required everyone is signed in by now, so this forwards at once. */
 export function SaveProgressScreen({ navigation }: SaveProgressProps) {
   const apple = useAppleAvailable();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [optIn, setOptIn] = useState(marketingOptInDefault);
+  const [pending, setPending] = useState<'apple' | 'google' | null>(null);
   const mounted = useRef(true);
   // Next stop after purchase is the reminders ask, which forwards to Home once answered.
   const toHome = () => navigation.reset({ index: 0, routes: [{ name: 'Reminders' }] });
@@ -395,54 +553,47 @@ export function SaveProgressScreen({ navigation }: SaveProgressProps) {
     };
   }, []);
 
-  const nothingToOffer =
-    !syncEnabled || signedIn === true || (apple === false && !emailSignInEnabled && !googleSignInEnabled);
+  const skip = !syncEnabled || signedIn === true;
   useEffect(() => {
-    if (nothingToOffer && (!syncEnabled || signedIn === true || (signedIn !== null && apple !== null))) toHome();
+    if (skip) toHome();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nothingToOffer, signedIn, apple]);
+  }, [skip]);
 
-  if (!syncEnabled || apple === null || signedIn === null || nothingToOffer) {
+  if (skip || apple === null || signedIn === null) {
     return <View style={{ flex: 1, backgroundColor: colors.ground }} />;
   }
 
-  const run = (flow: typeof appleFlow) => async () => {
-    if (busy) return;
-    setBusy(true);
-    const ok = await flow('after_purchase', optIn);
+  const run = (method: 'apple' | 'google') => async () => {
+    if (pending) return;
+    setPending(method);
+    const outcome = await (method === 'apple' ? appleFlow : googleFlow)('after_purchase');
     if (!mounted.current) return;
-    setBusy(false);
-    if (ok) toHome();
+    setPending(null);
+    if (outcome) toHome();
   };
-  const onApple = run(appleFlow);
-  const onGoogle = run(googleFlow);
 
   return (
     <Screen>
       <View style={{ flex: 1, justifyContent: 'center' }}>
         <View style={a.iconWrap}>
-          <Ionicons name="cloud-done-outline" size={52} color={colors.blue} />
+          <Art name="cloud" size={72} />
         </View>
         <Eyebrow style={{ textAlign: 'center', marginTop: 24 }}>One last thing</Eyebrow>
         <H1 style={{ textAlign: 'center' }}>Back up your progress</H1>
-        <Lede style={{ textAlign: 'center' }}>
-          Your plan, meals and streak survive a lost or new phone. It takes one tap.
-        </Lede>
+        <Lede style={{ textAlign: 'center' }}>Your plan, meals and streak survive a lost or new phone.</Lede>
       </View>
-      {apple ? <AppleButton busy={busy} onPress={onApple} /> : null}
-      {googleSignInEnabled && !busy ? (
-        <View style={{ marginTop: 10 }}>
-          <GoogleButton onPress={onGoogle} />
+      {apple ? <AppleButton busy={pending === 'apple'} onPress={run('apple')} /> : null}
+      {googleSignInEnabled && pending !== 'apple' ? (
+        <View style={{ marginTop: apple ? 10 : 0 }}>
+          <GoogleButton onPress={run('google')} />
         </View>
       ) : null}
-      {emailSignInEnabled && !busy ? (
-        <GhostButton
-          title="Use email instead"
-          onPress={() => navigation.navigate('SignIn', { source: 'after_purchase', next: 'Reminders', marketingOptIn: optIn })}
-        />
+      {!pending ? (
+        <View style={{ marginTop: 10 }}>
+          <EmailButton onPress={() => navigation.navigate('SignIn', { source: 'after_purchase', next: 'Reminders', mode: 'create' })} />
+        </View>
       ) : null}
-      <ConsentRow value={optIn} onChange={setOptIn} />
-      {!busy ? <GhostButton title="Skip for now" onPress={toHome} /> : null}
+      {!pending && !accountRequired ? <GhostButton title="Skip for now" onPress={toHome} /> : null}
     </Screen>
   );
 }
@@ -458,18 +609,34 @@ const a = StyleSheet.create({
     alignSelf: 'center',
   },
   apple: { width: '100%', height: 54 },
-  appleWeb: { borderRadius: 16, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  appleWebText: { color: '#000000', fontSize: 17, fontFamily: font.semibold },
+  appleWeb: { borderRadius: 16, backgroundColor: '#000000', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  appleWebText: { color: '#FFFFFF', fontSize: 17, fontFamily: font.semibold },
   google: {
     height: 54,
     borderRadius: 16,
     backgroundColor: '#FFFFFF',
+    // Google's light-theme button outline.
+    borderWidth: 1,
+    borderColor: '#747775',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
   },
   googleText: { color: '#1F1F1F', fontSize: 17, fontFamily: font.semibold },
+  email: {
+    height: 54,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  emailText: { color: colors.text, fontSize: 17, fontFamily: font.semibold },
+  eye: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 52, alignItems: 'center', justifyContent: 'center' },
   appleBusy: {
     height: 54,
     borderRadius: 16,
@@ -482,8 +649,6 @@ const a = StyleSheet.create({
     gap: 10,
   },
   appleBusyText: { color: colors.text, fontSize: 16, fontFamily: font.bold },
-  consent: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, paddingHorizontal: 2 },
-  consentText: { color: colors.text2, fontSize: 14, fontFamily: font.regular, flex: 1, lineHeight: 20 },
   or: { color: colors.text3, fontSize: 14, fontFamily: font.semibold, textAlign: 'center', marginTop: 18 },
 });
 
@@ -497,6 +662,7 @@ const s = StyleSheet.create({
     color: colors.text,
     fontSize: 16,
     fontFamily: font.regular,
-    marginTop: 22,
+    marginTop: 12,
   },
+  code: { letterSpacing: 8, fontSize: 22, textAlign: 'center', fontFamily: font.bold },
 });

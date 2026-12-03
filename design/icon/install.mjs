@@ -1,13 +1,15 @@
 // Writes the chosen icon option into every asset slot the app uses.
-// ICON / ICON_FG / ICON_BG pick the rendered option (default: FLAME, the emoji-style blue flame).
+// ICON / ICON_FG / ICON_BG / ICON_BASE pick the rendered option (default: LIGHT_A, the blue flame on soft
+// white chosen for the light app on 2026-10-01; the earlier dark icon is ICON=FLAME ICON_BG=NAVY_bg ICON_BASE=#0B101B).
 import sharp from 'sharp';
 const OUT = new URL('./out/', import.meta.url).pathname;
 const A = process.env.ASSETS ?? new URL('../../assets/', import.meta.url).pathname;
-const ID = process.env.ICON ?? 'FLAME', FG = process.env.ICON_FG ?? 'FLAME_fg', BG = process.env.ICON_BG ?? 'NAVY_bg', BASE = '#0B101B';
+const ID = process.env.ICON ?? 'LIGHT_A', FG = process.env.ICON_FG ?? 'FLAME_fg', BG = process.env.ICON_BG ?? 'LIGHT_A_bg';
+const BASE = process.env.ICON_BASE ?? '#FFFFFF';
 const squircle = (s) => Buffer.from(`<svg width="${s}" height="${s}"><rect width="${s}" height="${s}" rx="${s * 0.2237}" ry="${s * 0.2237}" fill="#fff"/></svg>`);
 // iOS / App Store icon: 1024 and fully opaque (Apple rejects alpha channels).
 await sharp(`${OUT}${ID}.png`).flatten({ background: BASE }).removeAlpha().png().toFile(`${A}icon.png`);
-// Launch screen: the icon itself, rounded, centred on the dark splash background.
+// Launch screen: the icon itself, rounded, centred on the splash background.
 const r = await sharp(`${OUT}${ID}.png`).resize(512, 512).png().toBuffer();
 await sharp(r).ensureAlpha().composite([{ input: squircle(512), blend: 'dest-in' }]).png().toFile(`${A}splash-icon.png`);
 // Android adaptive layers, and a white silhouette for themed (monochrome) icons.

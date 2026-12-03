@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '../components/Icon';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, font } from '../theme';
 import { Screen, Eyebrow, H1, BackButton } from '../components/ui';
 import { useStore, floorG } from '../store';
 import { DAY_FULL } from '../lib/dates';
 import { formatWeight } from '../lib/units';
-import { syncEnabled, currentEmail, signOut, deleteAccount } from '../lib/sync';
+import { dailyCalories, heightText, holdingWeight } from '../lib/plan';
+import { clockLabel } from './QuizScreens';
+import { syncEnabled, currentEmail, signOut, deleteAccount, backupNow } from '../lib/sync';
 import { reminderPermission, enableReminders, disableReminders } from '../lib/reminders';
 import type { RootStackParamList } from '../nav';
 
@@ -16,17 +18,32 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 export function SettingsScreen({ navigation }: Props) {
   const state = useStore();
   const resetAll = useStore((st) => st.resetAll);
+  const setAccountId = useStore((st) => st.setAccountId);
   const [email, setEmail] = useState<string | null>(null);
 
   useEffect(() => {
     currentEmail().then(setEmail);
   }, []);
 
+  const setProfile = useStore((st) => st.setProfile);
+  const p = state.profile;
+  const cal = dailyCalories(p, state.maintenance !== null || holdingWeight(p));
+  const when = p.medForm === 'pill' ? (p.pillTime ? `daily at ${clockLabel(p.pillTime)}` : 'daily') : DAY_FULL[p.shotDay];
   const rows: Array<[string, string]> = [
-    ['Medication', `${state.profile.med} · ${DAY_FULL[state.profile.shotDay]}`],
-    ['Weight', formatWeight(state.profile.weightLb, state.profile.unit)],
-    ['Protein floor', `${floorG(state.profile.weightLb)}g / day`],
+    ['Medication', `${p.med}${p.doseMg !== null ? ` ${p.doseMg} mg` : ''} · ${when}`],
+    ...(p.heightIn ? [['Height', heightText(p.heightIn, p.unit)] as [string, string]] : []),
+    ['Weight', formatWeight(p.weightLb, p.unit)],
+    ...(p.goalLb !== null ? [['Goal weight', formatWeight(p.goalLb, p.unit)] as [string, string]] : []),
+    ['Protein goal', `${floorG(p)} g / day`],
+    ...(cal !== null ? [['Calories', `${cal.toLocaleString('en-US')} / day`] as [string, string]] : []),
   ];
+  const pickSex = () =>
+    Alert.alert('Sex', 'Used for your calorie and protein numbers, and for the body figure on your injection-site map.', [
+      { text: 'Female', onPress: () => setProfile({ sex: 'female' }) },
+      { text: 'Male', onPress: () => setProfile({ sex: 'male' }) },
+      { text: 'Prefer not to say', onPress: () => setProfile({ sex: 'unspecified' }) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
 
   return (
     <Screen scroll>
@@ -42,6 +59,10 @@ export function SettingsScreen({ navigation }: Props) {
             <Text style={s.rowVal}>{v}</Text>
           </View>
         ))}
+        <Pressable style={[s.row, s.sep]} onPress={pickSex} accessibilityRole="button" accessibilityHint="Changes your calorie and protein numbers and the body figure on your injection-site map">
+          <Text style={s.rowKey}>Sex</Text>
+          <Text style={s.rowVal}>{SEX_LABEL[state.profile.sex ?? 'unset']}</Text>
+        </Pressable>
       </View>
 
       <Text style={s.groupTitle}>Account</Text>
@@ -62,10 +83,25 @@ export function SettingsScreen({ navigation }: Props) {
             </View>
             <Pressable
               style={[s.row, s.sep]}
-              onPress={async () => {
-                await signOut();
-                setEmail(null);
-              }}
+              onPress={() =>
+                Alert.alert('Sign out?', 'Your plan and logs are backed up to your account and come back when you log in.', [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Sign out',
+                    onPress: async () => {
+                      // Signing out clears this phone, so the latest changes must reach the backup first.
+                      if (!(await backupNow())) {
+                        Alert.alert("Couldn't back up your latest changes", 'Check your internet connection, then sign out again.');
+                        return;
+                      }
+                      await signOut();
+                      resetAll();
+                      setAccountId(null);
+                      navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
+                    },
+                  },
+                ])
+              }
             >
               <Text style={s.rowKey}>Sign out</Text>
             </Pressable>
@@ -89,6 +125,7 @@ export function SettingsScreen({ navigation }: Props) {
                         }
                         // A deleted account leaves nothing behind: fresh app, back to the start.
                         resetAll();
+                        setAccountId(null);
                         navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
                         Alert.alert('Account deleted', 'Your account, backup and data on this phone have been deleted.');
                       },
@@ -97,7 +134,7 @@ export function SettingsScreen({ navigation }: Props) {
                 )
               }
             >
-              <Text style={[s.rowKey, { color: '#FF6B6B' }]}>Delete account</Text>
+              <Text style={[s.rowKey, { color: colors.red }]}>Delete account</Text>
             </Pressable>
           </>
         ) : (
@@ -117,7 +154,9 @@ export function SettingsScreen({ navigation }: Props) {
           </View>
           <Switch
             value={state.remindersOn}
-            trackColor={{ true: colors.blue, false: colors.surface2 }}
+            trackColor={{ true: colors.blue, false: colors.lineStrong }}
+            ios_backgroundColor={colors.lineStrong}
+            thumbColor="#FFFFFF"
             onValueChange={async (on) => {
               if (!on) {
                 await disableReminders();
@@ -149,6 +188,14 @@ export function SettingsScreen({ navigation }: Props) {
       <View style={s.group}>
         <LinkRow title="Privacy Policy" url={PRIVACY_URL} first />
         <LinkRow title="Terms of Use" url={TERMS_URL} />
+        <Pressable style={[s.row, s.sep]} onPress={() => navigation.navigate('Sources')} accessibilityRole="button">
+          <Text style={s.rowKey}>Health sources</Text>
+          <Icon name="chevron-forward" size={16} color={colors.text3} />
+        </Pressable>
+        <Pressable style={[s.row, s.sep]} onPress={() => navigation.navigate('Acknowledgements')} accessibilityRole="button">
+          <Text style={s.rowKey}>Acknowledgements</Text>
+          <Icon name="chevron-forward" size={16} color={colors.text3} />
+        </Pressable>
       </View>
 
       <Text style={s.groupTitle}>Data</Text>
@@ -156,7 +203,7 @@ export function SettingsScreen({ navigation }: Props) {
         <Pressable
           style={s.row}
           onPress={() =>
-            Alert.alert('Start over?', 'This erases your plan and all logged data on this device. Your subscription stays active.', [
+            Alert.alert('Start over?', 'This erases your plan and all logged data, on this phone and in your account backup. Your subscription stays active.', [
               { text: 'Cancel', style: 'cancel' },
               {
                 text: 'Erase everything',
@@ -169,17 +216,19 @@ export function SettingsScreen({ navigation }: Props) {
             ])
           }
         >
-          <Text style={[s.rowKey, { color: '#FF6B6B' }]}>Reset app</Text>
+          <Text style={[s.rowKey, { color: colors.red }]}>Reset app</Text>
         </Pressable>
       </View>
 
       <Text style={s.disc}>
-        Keep provides general nutrition tracking and is not medical advice. Protein targets reflect published clinical
-        guidance (1.2 to 1.6 g/kg). Always follow your prescriber's instructions for medication and diet.
+        Keep provides general nutrition tracking and is not medical advice. Protein and calorie goals follow published
+        nutrition guidance (see Health sources). Always follow your prescriber's instructions for medication and diet.
       </Text>
     </Screen>
   );
 }
+
+const SEX_LABEL = { female: 'Female', male: 'Male', unspecified: 'Prefer not to say', unset: 'Not set' } as const;
 
 const MANAGE_SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
 const PRIVACY_URL = 'https://keep-scan.shipfastvc.workers.dev/privacy';
@@ -193,7 +242,7 @@ function LinkRow({ title, url, first }: { title: string; url: string; first?: bo
       onPress={() => Linking.openURL(url).catch(() => Alert.alert("Couldn't open the link", url))}
     >
       <Text style={s.rowKey}>{title}</Text>
-      <Ionicons name="open-outline" size={15} color={colors.text3} />
+      <Icon name="open-outline" size={15} color={colors.text3} />
     </Pressable>
   );
 }

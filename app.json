@@ -3,10 +3,16 @@
     "name": "Keep",
     "slug": "keepglp1",
     "version": "1.1.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/9340e51c-a0ff-4572-b97b-1f300eede7dc"
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#0A0E15",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F5F7FB",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.maxwellzhou.keepapp",
@@ -51,11 +57,26 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 180,
-          "backgroundColor": "#0A0E15"
+          "backgroundColor": "#F5F7FB"
         }
       ],
       "expo-web-browser",
-      "./plugins/withoutPushEntitlement"
+      "./plugins/withoutPushEntitlement",
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Keep reads the one photo you pick to count the protein in your meal.",
+          "cameraPermission": "Keep uses the camera for one thing: pointing it at food to count the protein in your meal.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.191168281611-98ke2lebaq428fcmrqbqlg34fubk715s"
+        }
+      ]
     ],
     "extra": {
       "eas": {

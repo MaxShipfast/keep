@@ -1,8 +1,9 @@
 # App icon
 
-An emoji-style blue flame with a white-hot core, in the original icon's palette: dark navy
-background, a flame ramping from #94B8FF at the tips to #2F58DA at the base, and a soft blue glow
-(option `FLAME` in `icon.mjs`). All artwork is original SVG, so there are no third-party emoji
+An emoji-style blue flame with a white-hot core: a flame ramping from #94B8FF at the tips to
+#2F58DA at the base, with a soft blue glow. Since 2026-10-01 the app uses the light version on soft
+white (option `LIGHT_A` in `icon.mjs`) to match the light app; `LIGHT_B`–`LIGHT_D` were the other
+light candidates, and `FLAME` is the earlier dark-navy icon. All artwork is original SVG, so there are no third-party emoji
 licences. `I`, `H` and `J` are earlier versions with a dumbbell.
 
 ```

@@ -1,35 +1,40 @@
 # Keep — App Store submission pack
 
 Everything App Store Connect asks for, in the order you meet it. Copy each field verbatim; every
-length was checked against Apple's limits on 28 Sep 2026.
+length was checked against Apple's limits on 28 Sep 2026, and again for the 1.1.0 copy on 2 Oct 2026.
 
 ## 1. App Information (App Store Connect → your app → General → App Information)
 
 | Field | Value |
 |---|---|
 | Name (2–30 chars) | `Keep: GLP-1 Protein Tracker` (27) |
-| Subtitle (≤30) | `Scan meals, protect muscle` (26) |
+| Subtitle (≤30) | `Shot log, strength & meal scan` (30) |
 | Primary category | Health & Fitness |
 | Secondary category | Food & Drink |
 | Content rights | Does not contain, show, or access third-party content |
 | Age rating | 13+ (answers in section 8) |
 | Regulated medical device | **No** (required for new Health & Fitness apps in the US, UK and EEA since 26 Mar 2026) |
 
-The app record currently shows the name "Keep - GLP1". Change it here before submitting; the name
-is only editable until the version is submitted.
+App Store Connect already shows this name. It can only change while a version is being prepared.
 
-## 2. Version page (Distribution → iOS App → 1.0.1)
+**Sections 1, 2 and the 1.1 review notes are pushed by EAS.** Edit the text in this file, then run
+`node scripts/store-config.mjs` (it checks every limit and writes `store.config.json`) and
+`eas metadata:push --non-interactive`. EAS signs in with the App Store Connect API key it stores, so
+no Apple login is needed. App Privacy (section 11) and the review attachment can't be set through
+the API, so they stay manual.
+
+## 2. Version page (Distribution → iOS App → 1.1.0)
 
 ### Promotional text (≤170, editable any time without review)
 
 ```
-Up to 40% of weight lost on GLP-1 medication can be lean mass, including muscle. Keep helps you protect yours: scan meals, hit your protein floor, keep your streak.
+Up to 40% of weight lost on a GLP-1 can be lean mass. Keep Pro helps protect yours with a protein plan, meal scans and strength workouts. Subscription required.
 ```
 
 ### Keywords (≤100 bytes, each keyword longer than two characters)
 
 ```
-semaglutide,tirzepatide,glp1,weight,loss,calorie,macro,food,photo,diet,nutrition,shot,injection,lean
+semaglutide,tirzepatide,glp1,weight,loss,injection,muscle,workout,calorie,food,diet,pill,lean,nausea
 ```
 
 100 bytes. No word repeats the name or subtitle (Apple already indexes those). Drug brand names
@@ -40,30 +45,41 @@ only descriptively in the description, with ® and an attribution line.
 ### Description (≤4,000, plain text)
 
 ```
-Up to 40% of the weight lost on GLP-1 medication can be lean mass, including muscle. Keep is the protein tracker built for people taking semaglutide or tirzepatide medications such as Ozempic®, Wegovy®, Mounjaro®, and Zepbound®. It helps you protect the muscle that keeps your strength, metabolism, and shape while the weight comes off.
+Up to 40% of the weight lost on GLP-1 medication can be lean mass, including muscle. Keep is the companion app for people taking semaglutide or tirzepatide, including Ozempic®, Wegovy®, Mounjaro® and Zepbound®. It helps you protect the muscle behind your strength and metabolism while the weight comes off.
 
-YOUR DAILY PROTEIN FLOOR
-Calorie apps are built to make you eat less. On a GLP-1, the harder problem is eating enough protein when your appetite is quiet. Keep sets a personal daily protein floor from published clinical guidance of 1.2 to 1.6 g of protein per kg of body weight (Keep uses the 1.4 g midpoint) and shows you exactly how much is left today.
+A Keep Pro subscription is required to use Keep. Every feature below is part of Keep Pro.
+
+A PLAN BUILT AROUND YOU
+Answer seven quick questions about your medication, your shot day or pill time, your body and your training. Keep sets a daily protein goal from published nutrition guidance, based on your weight, height and training, a calorie target that never drops below recommended minimums, and a protein amount per meal sized for a smaller appetite.
 
 SNAP ANY MEAL
-Point your camera at your plate. Keep estimates the protein, calories, and carbs in seconds, and tells you how far the meal gets you toward today's floor. Prefer typing? Log any meal by hand in a few taps.
+Point your camera at your plate or pick a photo. Keep estimates protein, calories and carbs in seconds and shows how far the meal gets you toward today's goal. Adjust the portion, edit the numbers, and save favorites to My foods for one-tap logging.
 
-MUSCLE GUARD SCORE
-One weekly number built from your protein floor, your strength sessions, and your rate of weight loss. The scale shows how much you lost. Your Muscle Guard score shows whether your habits are protecting your muscle, and what to fix next week.
+STRENGTH PLANS FOR GLP-1 USERS
+Pick home or gym and one of three levels. Two short full-body workouts alternate through the week, guided set by set with rest timers and easier versions of every move.
 
-STREAKS WITH SHOT-DAY GRACE
-Build a daily protein streak and earn Bronze, Silver, and Gold shields. Appetite often dips after an injection, so your streak never breaks on your shot day.
+A MONTHLY MUSCLE CHECK
+Every four weeks, a 30-second chair stand, push-ups and an optional waist measure show if your strength is holding while the scale goes down.
 
-A PLAN BUILT AROUND YOUR SHOT DAY
-Tell Keep your shot day, weight, and training habits. You get a daily protein number, a realistic per-meal target for a smaller appetite, and a heads-up on shot days when appetite dips. Use pounds or kilograms.
+SHOTS, PILLS AND SIDE EFFECTS
+Log each shot or pill in a tap. A body map shows where recent shots went, so you can rotate. On the Wegovy® pill, a timer counts down the wait before you eat. A quick daily check-in tracks nausea, constipation, tiredness and more, shows when symptoms tend to follow your shot, and suggests gentle, protein-rich foods for queasy days.
+
+READY FOR YOUR DOCTOR
+Make a one-page PDF of your doses, weight, side effects, protein and strength checks, plus your questions, to share by email, AirDrop or print.
+
+MUSCLE GUARD SCORE AND STREAKS
+One weekly score built from your protein, strength sessions and pace of weight loss. Build a daily protein streak and earn Bronze, Silver and Gold shields. Your streak never breaks on shot day, when appetite often dips.
+
+WHEN YOU STOP OR TAPER
+Maintenance mode moves your calories to maintenance, keeps protein and strength going, and flags it early if your weight starts to climb.
 
 PRIVATE BY DESIGN
-No account needed. Your plan, meals, and weigh-ins stay on your phone. With your permission, meal photos are sent securely to OpenAI for analysis. Keep doesn't store your photos, and they aren't used to train AI models.
+Create an account with Apple, Google or email: your plan and logs are backed up and come back on any new phone. With your permission, meal photos are sent securely to OpenAI for analysis. Keep doesn't store your photos, and they aren't used to train AI models.
 
-Keep provides general nutrition tracking and is not medical advice. It does not provide dosing guidance. Always follow your prescriber's instructions for your medication and diet.
+Keep provides general nutrition and fitness tracking and is not medical advice. It never calculates or suggests a medication dose. Always follow your prescriber's instructions for your medication, diet and exercise.
 
-KEEP PRO SUBSCRIPTION
-Keep is free to download. Keep Pro unlocks the full app and is available as a yearly subscription with a 3-day free trial, or as a weekly subscription. Prices are shown in the app before you buy and may vary by country.
+KEEP PRO SUBSCRIPTION (REQUIRED)
+Keep requires a Keep Pro subscription: yearly with a free trial, monthly or weekly. Prices are shown in the app before you buy and may vary by country.
 - Payment is charged to your Apple ID account at confirmation of purchase, or when a free trial ends.
 - Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. Your account is charged for renewal within 24 hours before the end of the current period.
 - Manage or cancel anytime in your Apple ID account settings (Settings > your name > Subscriptions). Any unused portion of a free trial is forfeited when you purchase a subscription.
@@ -87,36 +103,63 @@ Ozempic® and Wegovy® are registered trademarks of Novo Nordisk A/S. Mounjaro®
 
 | Field | Value |
 |---|---|
-| Copyright | `2026 Yu Zhou` |
-| What's New | not shown for a first release |
-| Build | the newest 1.0.1 build (it must include the AI-consent prompt, see section 9) |
+| Copyright | `2026 Shipfast VC` (as already set in App Store Connect) |
+| What's New | not shown for a first release; if a version is already live, use the text below |
+| Build | the newest 1.1.0 build |
 | Version release | Manually release (recommended, so you pick launch day) |
+
+### What's New (1.1.0)
+
+```
+Keep 1.1 is our biggest update yet.
+- A fresh, lighter look and a new app icon.
+- Strength plans for home or gym, with a guided workout player. The screen stays on, and timers keep time even if your phone locks.
+- A monthly muscle check: chair stands, push-ups and waist, next to your weight.
+- Log shots and pills, with a body map of your recent injection sites.
+- Daily side-effect check-ins that spot patterns, plus gentle meal ideas for queasy days.
+- A one-page doctor visit report you can share as a PDF.
+- Maintenance mode for when you stop or taper.
+- Scan from your photo library, adjust portions and save foods for one-tap logging.
+- An optional account with Sign in with Apple or Google, to back up your plan.
+- A shareable progress card that never uses body photos.
+```
 
 ### Screenshots (one iPhone set is enough)
 
-Upload `01.png` … `06.png` in this order. Use the set that matches the slot App Store Connect shows:
+`eas metadata:push` uploads both sets in this order and removes the old six dark-design screenshots
+(they're listed in `store.config.json`):
 
-- **iPhone 6.9" Display:** `store-screenshots/01…06.png` (1320×2868)
-- **iPhone 6.5" Display:** `store-screenshots/6.5-inch/01…06.png` (1284×2778). The 6.5" slot
-  rejects 6.9" files with a "dimensions are wrong" error.
+- **iPhone 6.9" Display** (`APP_IPHONE_67`): `store-screenshots/01…08.png` (1320×2868)
+- **iPhone 6.5" Display** (`APP_IPHONE_65`): `store-screenshots/6.5-inch/01…08.png` (1284×2778).
+  The 6.5" slot rejects 6.9" files with a "dimensions are wrong" error.
 
-All are opaque RGB PNGs. App Store Connect scales them down for every smaller iPhone. No iPad set
-is needed (`supportsTablet: false`).
+All are opaque RGB PNGs made from real screens of the app (iPhone 17 simulator, light theme, a sample
+user; see `store-screenshots/generator/README.md`). App Store Connect scales them down for every
+smaller iPhone. No iPad set is needed (`supportsTablet: false`).
 
 | # | Caption | Screen shown |
 |---|---|---|
-| 1 | Lose fat, not muscle. | Home with the protein-floor ring (96/128g) |
-| 2 | Snap your meal, see the protein. | Scan result for a poke bowl (32g protein) |
-| 3 | Know it's working. | Muscle Guard score (83) and its breakdown |
-| 4 | Shot day? Streak's safe. | 12-day fire streak, shields, shot-day grace calendar |
-| 5 | Get your protein number. | Plan reveal (128g a day) |
-| 6 | Same loss. Different body. | 12-week projection, with its in-app disclaimer |
+| 1 | Lose the fat. Keep the muscle. | Today: protein ring (84/106g), with the shot-logged and strength cards enlarged |
+| 2 | Eat less. Hit your protein. | Scan of a salmon poke bowl, with the macros and "Floor hit" enlarged (the app now says "Goal hit") |
+| 3 | Workouts that protect muscle. | Choose your plan (home or gym, three levels), with this week's strength card |
+| 4 | Track strength, not just weight. | Monthly muscle check: chair stands 12 → 15 next to weight |
+| ~~5~~ | ~~Never guess your next site.~~ | Removed from the listing on 16 Nov 2026: it showed the suggested next site, which went in the guideline 1.4.2 fix |
+| 6 | Get ahead of queasy days. | Gentle protein for a nausea day, with the week's check-ins and pattern |
+| 7 | Walk in prepared. | The one-page doctor visit report beside the report screen |
+| 8 | Every win, in one place. | Progress: weight, muscle check, Muscle Guard 83, streak |
 
-Search results show only the first three, so 1–3 carry the whole promise → snap → proof loop.
+Search results show only the first three, so 1–3 carry the promise → protein → strength story.
+Two looks are rendered: light (exported now) and bold blue (`node export.mjs final-bold` in the
+generator). Drug brand names never appear: the Meds screens and the report use a generic
+medication name ("Tirzepatide").
+The exercise pictures (RepDB) are kept out of the screenshots: RepDB's free licence covers use
+inside the app, so ask support@repdb.co before showing them in store marketing.
 
 ## 3. App Review Information
 
-Sign-in required: **No**. Contact: your name, phone, and `info@shipfast.agency`.
+For version 1.1.0, use the review notes in section 11; the text below was for 1.0.1.
+
+Sign-in required: **Yes** for 1.1.0 (Keep needs an account): create a demo account in the app with an email and password, and type both into Sign-In Information. Contact: your name, phone, and `info@shipfast.agency`.
 
 Apple asked (29 Sep 2026) for a screen recording plus the six answers below, both in a reply and
 in the **Notes** field for every future submission. Keep this text in Notes (3346 of 4,000
@@ -163,20 +206,33 @@ Settings.
 
 ## 4. In-app purchases (Monetization → Subscriptions → "Keep Pro" group)
 
-| | Yearly | Weekly |
-|---|---|---|
-| Product ID | `keep_pro_yearly` | `keep_pro_weekly` |
-| Reference name | Keep Pro Yearly | Keep Pro Weekly |
-| Duration | 1 year | 1 week |
-| Price | $49.99 | $6.99 |
-| Introductory offer | Free trial, 3 days, new subscribers | none |
-| Display name | `Keep Pro Yearly` | `Keep Pro Weekly` |
-| Description | `Full access: scans, score, streaks` | `Full access: scans, score, streaks` |
-| Review screenshot | `review-shot-yearly.png` (640×920) | `review-shot-weekly.png` (640×920) |
+| | Yearly | Yearly, 7-day trial (1.1.0) | Monthly (1.1.0) | Weekly |
+|---|---|---|---|---|
+| Product ID | `keep_pro_yearly` | `keep_pro_yearly_7d` | `keep_pro_monthly` | `keep_pro_weekly` |
+| Reference name | Keep Pro Yearly | Keep Pro Yearly 7-day trial | Keep Pro Monthly | Keep Pro Weekly |
+| Duration | 1 year | 1 year | 1 month | 1 week |
+| Price | $49.99 | $49.99 | $14.99 | $6.99 |
+| Introductory offer | Free trial, 3 days, new subscribers | Free trial, 1 week, new subscribers | none | none |
+| Display name | `Keep Pro Yearly` | `Keep Pro Yearly` | `Keep Pro Monthly` | `Keep Pro Weekly` |
+| Description | `Full access: scans, score, streaks` | `Full access: scans, score, streaks` | `Full access: scans, score, streaks` | `Full access: scans, score, streaks` |
+| Review screenshot | `review-shot-yearly.png` (640×920) | `store-screenshots/review/review-shot-yearly-7d.png` | `store-screenshots/review/review-shot-monthly.png` | `review-shot-weekly.png` (640×920) |
 
-Subscription group display name: `Keep Pro`. Both subscriptions must show **Ready to Submit** and be
-added to the 1.0.1 version (the "In-App Purchases and Subscriptions" box on the version page) before
-you submit. A first subscription can only be approved together with an app version.
+Subscription group display name: `Keep Pro`. All four go in this one group; put them on the same
+subscription level, since they unlock the same Keep Pro and only differ in length. Each must show
+**Ready to Submit** and be added to the version you submit (the "In-App Purchases and Subscriptions"
+box on the version page). A first subscription can only be approved together with an app version.
+
+**State on 2 Oct 2026:** Weekly ($6.99, level 1), Yearly ($49.99, 3-day free trial, level 2) and
+Monthly ($14.99, no trial, level 3; created through the App Store Connect API with Apple's equalized
+prices in the same 175 countries) are Ready to Submit, and 1.1.0 goes to review with all three. The
+7-day Yearly waits for the trial test: a product that only sits in a test offering can't be found by
+App Review, so create it and run `node scripts/revenuecat-setup.mjs --trial-test --apply` after 1.1.0
+is approved.
+
+`keep_pro_yearly_7d` is only sold through the RevenueCat offering `trial_7d`, the test side of the
+3-day vs 7-day trial experiment. `scripts/revenuecat-setup.mjs` adds both new products, the Monthly
+package and that offering in RevenueCat. Start the experiment only after both products are approved
+and 1.1.0 is live, because older builds don't know the Monthly plan.
 
 ## 5. Pricing and availability
 
@@ -230,18 +286,16 @@ doesn't give treatment guidance. The Terms of Use set no minimum age, so no over
 
 ## 9. Before you press Submit
 
-1. Make a new production build. The build on TestFlight predates the AI-consent prompt that
-   guideline 5.1.2(i) requires.
-   ```
-   eas build -p ios --profile production
-   ```
-2. Upload it to App Store Connect.
-   ```
-   eas submit -p ios --latest
-   ```
-3. On the 1.0.1 version page, fill in everything above, select the new build, and add both
-   subscriptions.
-4. Submit for review.
+For 1.1.0 (the rejected "1.0" version was renamed to 1.1.0 by the metadata push):
+
+1. Build and upload: `eas build -p ios --profile production --auto-submit --non-interactive`.
+2. Push the listing: `eas metadata:push --non-interactive` (text, screenshots, age rating and
+   review notes from `store.config.json`).
+3. Select the new build on the 1.1.0 version page.
+4. Update App Privacy (section 11). Record the review video and attach it under App Review
+   Information → Attachment.
+5. In "In-App Purchases and Subscriptions" on the version page, select both subscriptions.
+6. Reply to App Review's information request (the section 11 text) and submit for review.
 
 ## 10. Watch-outs
 
@@ -254,57 +308,83 @@ doesn't give treatment guidance. The Terms of Use set no minimum age, so no over
 - **"Muscle Guard."** Noom markets a GLP-1 feature called "Muscle Defense™". "Muscle Guard" is a
   different mark and low risk, but don't drift toward "Defense" wording.
 - **Health claims.** Keep the "can be" hedge on the 40% lean-mass figure, and never show results or
-  ratings you can't verify. The projection screenshot keeps its in-app disclaimer visible.
+  ratings you can't verify. Screenshots use a sample user, and their captions describe features, not
+  outcomes.
 
 ## 11. When accounts ship (version 1.1)
 
 Accounts live on the `accounts` branch. Before submitting a build that includes them:
 
-- **App Privacy:** add three data types, all **linked to the user** and **not used for tracking**:
+- **App Privacy:** add five data types, all **linked to the user** and **not used for tracking**:
 
   | Data type | Purposes |
   |---|---|
-  | Contact Info → Email Address | App Functionality, Developer's Advertising or Marketing |
+  | Contact Info → Email Address | App Functionality (no marketing email: the opt-in was removed) |
+  | Contact Info → Name (first name, when Apple or Google shares it) | App Functionality |
   | Health & Fitness → Fitness (weight, meals and lifts in the cloud backup) | App Functionality |
+  | Health & Fitness → Health (logged shots, doses, injection sites and side effects in the cloud backup) | App Functionality |
   | Identifiers → User ID | App Functionality |
 
   Also change Purchases → Purchase History to **linked**, because RevenueCat now uses the account ID.
-- **Privacy policy:** deploy the accounts version of the privacy policy from the backend's
-  `accounts` branch at the same time.
-- **Review notes and Apple's information request:** use this 1.1 text (3515 of 4,000
+- **Privacy policy:** the accounts version is live (deployed 2 Oct 2026 from the backend's
+  `accounts` branch, worker version `9e0289db`).
+- **Review notes and Apple's information request:** use this 1.1 text (3,959 of 4,000
   characters). The recording must now also show creating an account and deleting it.
 
 ```
-Hello, and thank you for reviewing Keep. Here is the information you requested. We have also added it to the App Review Notes.
+Thank you for reviewing Keep. Here is the information you requested, which is also in the App Review Notes.
 
 1. Screen recording
-Attached is a screen recording from an iPhone running the latest iOS, using the submitted build (1.1.0). It starts at app launch and shows onboarding, creating an account with Sign in with Apple, the Keep Pro subscription purchase, meal scanning and logging, the Muscle Guard score, streaks, reminders, and deleting the account in Settings. Keep has no user-generated content.
+Attached is a screen recording from an iPhone running the latest iOS, using the submitted build (1.1.0). It starts at app launch and shows onboarding, creating an account, the Keep Pro purchase, meal scanning, the main tabs, reminders, and deleting the account in Settings. Keep has no user-generated content.
 
 2. Purpose and audience
-Keep is a nutrition tracker for adults taking GLP-1 weight-loss medications (semaglutide or tirzepatide). These medications suppress appetite, and studies report that up to 40% of the weight lost can be lean mass. Keep helps users eat enough protein to protect muscle: it sets a personal daily protein target from published guidance (1.4 g per kg of body weight), estimates the protein in a meal from a photo, and sums up weekly habits (protein, strength training, rate of weight loss) in one score. It is informational only. It does not diagnose, treat, or give medication or dosing advice, and it reminds users to follow their prescriber.
+Keep is a nutrition and strength tracker for adults taking GLP-1 weight-loss medications (semaglutide, tirzepatide or orforglipron). These medications suppress appetite, and studies report that up to 40% of the weight lost can be lean mass. Keep helps users protect muscle: it sets a daily protein goal from published nutrition guidance, estimates the protein in a meal from a photo, offers strength workouts and a monthly strength check, and sums up weekly habits in one score. It is informational only. It does not diagnose, treat, or give medication or dosing advice, and it reminds users to follow their prescriber.
 
-3. How to review (no login needed)
-- Launch the app and answer the five setup questions (any answers work).
-- "Save your plan" offers an optional account with Sign in with Apple; "Not now" skips it. Every feature works without an account.
-- After the plan and the 12-week projection, the Keep Pro paywall appears. Subscribe with a Sandbox account: keep_pro_yearly has a 3-day free trial, keep_pro_weekly has none. "Restore purchase" is on the same screen.
-- On the home screen, tap "Scan a meal" and allow camera access. The first time you tap the shutter, Keep asks permission to send the photo to OpenAI for analysis; tap Allow. Point the camera at any food, or tap "Type it instead".
-- Tap the Muscle Guard card for the score breakdown, and the streak card for streaks.
-- Settings has reminders, subscription management, the privacy policy, the terms of use, and "Delete account", which permanently deletes the account and its cloud backup.
-No credentials or sample files are needed.
+3. How to review
+- Launch the app and answer the seven setup questions (any answers work).
+- Keep needs an account: every plan and log is backed up to it and restored on any new phone. After the questions you create one with Sign in with Apple, Google, or an email and password. To skip that, log in with the demo account in Sign-In Information. There is one account type; Keep Pro comes from the subscription.
+- After the plan and projection, an optional 30-second strength check appears ("Skip for now" skips it), then the Keep Pro paywall. Subscribe with a Sandbox account: the yearly plan has a 3-day free trial; monthly and weekly have none. "Restore purchase" is on the same screen.
+- Tap the round Scan button in the middle of the tab bar and allow camera access. The first scan asks permission to send the photo to OpenAI for analysis; tap Allow. Point the camera at any food, pick a photo, or tap "Type it instead".
+- Progress: weight trend, Muscle Guard score and streaks. Strength: a plan for home or gym (three levels) and a guided workout player. Meds: a shot or pill log (dose and site are optional, typed by the user), daily check-ins with general comfort tips and when to get medical help, and a one-page PDF for the prescriber.
+- Settings (the gear on Today) has reminders, subscription management, the privacy policy and terms, and "Delete account", which permanently deletes the account and its cloud backup.
+No sample files are needed.
 
 4. External services
-- Apple In-App Purchase (StoreKit): payment for the Keep Pro subscription.
+- Apple In-App Purchase (StoreKit): payment for Keep Pro.
 - RevenueCat: manages subscription status.
-- Supabase: optional accounts (Sign in with Apple) and the cloud backup of a signed-in user's plan and logs.
-- OpenAI API: estimates nutrition from meal photos, only after the user allows it. We don't store photos, and they aren't used to train AI models.
-- Cloudflare Workers: our server for scan requests, and hosting for the privacy policy, terms, and support pages.
-Keep has no analytics or advertising SDKs. Reminders are scheduled on the device.
+- Supabase: optional accounts and their cloud backup.
+- Sign in with Apple and Google Sign-In: optional sign-in.
+- OpenAI API: estimates nutrition from meal photos, only after the user allows it. Photos are not stored or used to train AI models.
+- Cloudflare Workers: our scan server and the privacy policy, terms and support pages.
+Keep collects no analytics in this version and has no advertising SDKs. Reminders are scheduled on the device.
 
 5. Regional differences
-The app works the same in every region. It is English only. The weight unit defaults to pounds or kilograms based on the device region. The optional email-tips box is pre-ticked only in the US. Apple sets subscription prices per storefront.
+The app works the same in every region. It is English only. The weight unit defaults to pounds or kilograms based on the device region.
 
 6. Regulated industry and third-party material
-Keep is a consumer nutrition-tracking app, not a healthcare service. It is not a medical device (declared in App Store Connect), and it does not provide diagnosis, treatment, prescriptions, or dosing guidance, or sell or supply medication. Medication names appear only so users can say which medication they take. Keep is not affiliated with Novo Nordisk or Eli Lilly and uses no third-party logos or licensed content.
+Keep is a consumer nutrition and fitness app, not a healthcare service. It is not a medical device (declared in App Store Connect), and it does not provide diagnosis, treatment, prescriptions or dosing guidance, or sell or supply medication. Medication names appear only so users can say what they take. Keep has no dosage calculator: it never calculates, suggests or changes a dose, and only shows users the doses they typed. Keep is not affiliated with Novo Nordisk or Eli Lilly. Exercise images are licensed from RepDB (credited in Settings), and the Google button follows Google's branding guidelines.
 
 Thank you.
 ```
+
+## 12. When "Where did you hear about Keep?" ships (the first build after 1.1.0)
+
+The question sits between creating the account and seeing the plan. The answer goes into the
+account's cloud backup (`profile.heardFrom`, plus `heardFromOther` for typed text) and onto the
+RevenueCat customer (`$mediaSource` and a `heard_from` attribute). So before submitting that build:
+
+- **App Privacy:** add Other Data → **Other Data Types**, purpose **Analytics**, **linked** to the
+  user, **not** used for tracking.
+- **Privacy policy:** add to the Analytics section, then deploy the backend: "Keep asks once where
+  you heard about it. The question is optional. If you answer, your answer is saved with your
+  account and added to your RevenueCat record, so we can see which channels bring people to Keep."
+- **Review notes:** "Keep collects no analytics in this version" stops being exact; say instead
+  that the only analytics is the optional one-question survey after sign-up.
+- Read the answers with `keep-ops/heard-from.sh` (accounts per answer, how many saw the paywall,
+  how many are Pro, and the words typed after "Other").
+- **Over-the-air updates are on from 1.1.1** (expo-updates, EAS Update channel `production`,
+  runtime policy "appVersion"). Add Expo to the privacy policy's service providers ("delivers app
+  updates; receives the app version and device type"). Publish JavaScript-only fixes with
+  `node scripts/ota-update.mjs "message"` (run `--check` first), never a plain `eas update`, which
+  would bundle this Mac's development .env. New native modules, permissions or plugins still need
+  a normal build and review.

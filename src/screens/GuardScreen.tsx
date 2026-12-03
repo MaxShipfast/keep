@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon, type IconName } from '../components/Icon';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, font } from '../theme';
 import { Screen, Eyebrow, Card, InsightCard, BackButton } from '../components/ui';
-import { weightAmount, kgToLb } from '../lib/units';
+import { WeighInForm } from '../components/WeighInForm';
 import { useStore, guardBreakdown, hitDaysLast7, liftsLast7, dayHit } from '../store';
 import { DAY_LABELS, currentWeekDates, dateKey } from '../lib/dates';
 import { track } from '../lib/analytics';
@@ -15,10 +15,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Guard'>;
 export function GuardScreen({ navigation }: Props) {
   const state = useStore();
   const logLift = useStore((st) => st.logLift);
-  const logWeighIn = useStore((st) => st.logWeighIn);
-  const unit = state.profile.unit;
   const [weighOpen, setWeighOpen] = useState(false);
-  const [weighVal, setWeighVal] = useState(String(weightAmount(state.profile.weightLb, unit)));
 
   const breakdown = guardBreakdown(state);
   const score = breakdown.total;
@@ -41,8 +38,8 @@ export function GuardScreen({ navigation }: Props) {
     : weekendMisses > 0 && weekdayMisses === 0
       ? "your misses land on weekends. A Saturday-morning protein shake is the easiest way to lift next week's score."
       : hit7 >= 5
-        ? 'strong week. Consistency is what protects muscle, so keep the floor streak alive.'
-        : 'protein at breakfast is the easiest win on a smaller appetite. Front-load it and the floor gets easier.';
+        ? 'strong week. Consistency is what protects muscle, so keep the protein streak alive.'
+        : 'protein at breakfast is the easiest win on a smaller appetite. Front-load it and the goal gets easier.';
 
   return (
     <Screen scroll>
@@ -57,7 +54,7 @@ export function GuardScreen({ navigation }: Props) {
       <View style={{ gap: 7 }}>
         <BreakdownRow
           icon="nutrition"
-          title="Protein floor · 60% of score"
+          title="Protein goal · 60% of score"
           pts={`${breakdown.protein}/60`}
           frac={breakdown.protein / 60}
           note={`Hit ${hit7} of 7 days this week`}
@@ -86,56 +83,14 @@ export function GuardScreen({ navigation }: Props) {
               ? state.weighIns.length === 0
                 ? 'Add a weekly weigh-in to track pace'
                 : 'Weigh in again in a few days to see your pace'
-              : `${pace >= 0 ? '−' : '+'}${Math.abs(pace).toFixed(1)}%/week · ${pace <= 1.25 ? 'steady pace' : 'faster than ideal, so protein matters most now'}`
+              : `${pace >= 0 ? '−' : '+'}${Math.abs(pace).toFixed(1)}%/week · ${pace <= 1.25 ? 'steady pace' : 'a fast week: keep up protein and strength, and tell your prescriber if it continues'}`
           }
           action={weighOpen ? undefined : '+ Weigh-in'}
-          onAction={() => {
-            setWeighVal(String(weightAmount(state.profile.weightLb, unit)));
-            setWeighOpen(true);
-          }}
+          onAction={() => setWeighOpen(true)}
         />
       </View>
 
-      {weighOpen ? (
-        <Card style={{ marginTop: 8, gap: 10 }}>
-          <Text style={{ color: colors.text, fontSize: 15, fontFamily: font.bold }}>Today's weight ({unit})</Text>
-          <TextInput
-            value={weighVal}
-            onChangeText={setWeighVal}
-            keyboardType="decimal-pad"
-            autoFocus
-            selectTextOnFocus
-            maxLength={6}
-            style={s.input}
-            placeholder={`Weight in ${unit}`}
-            placeholderTextColor={colors.text3}
-          />
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Pressable style={[s.miniCta, s.miniCtaGhost]} onPress={() => setWeighOpen(false)}>
-              <Text style={{ color: colors.text2, fontFamily: font.bold, fontSize: 15 }}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              style={[s.miniCta, { flex: 1 }]}
-              onPress={() => {
-                const raw = parseFloat(weighVal.replace(',', '.'));
-                const v = unit === 'kg' ? kgToLb(raw) : raw;
-                if (!Number.isFinite(raw) || v < 60 || v > 600) {
-                  Alert.alert(
-                    'Check the number',
-                    `Enter your weight in ${unit === 'kg' ? 'kilograms (27 to 272)' : 'pounds (60 to 600)'}.`
-                  );
-                  return;
-                }
-                logWeighIn(Math.round(v * 10) / 10);
-                track('weighin_logged');
-                setWeighOpen(false);
-              }}
-            >
-              <Text style={{ color: '#fff', fontFamily: font.bold, fontSize: 15 }}>Save weigh-in</Text>
-            </Pressable>
-          </View>
-        </Card>
-      ) : null}
+      {weighOpen ? <WeighInForm onDone={() => setWeighOpen(false)} style={{ marginTop: 8 }} /> : null}
 
       <Text style={s.sechead}>This week's pattern</Text>
       <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -177,7 +132,7 @@ function BreakdownRow({
   actionDone,
   onAction,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: IconName;
   title: string;
   pts: string;
   frac: number;
@@ -190,7 +145,7 @@ function BreakdownRow({
     <Card style={{ padding: 12 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
-          <Ionicons name={icon} size={14} color={colors.blueLight} />
+          <Icon name={icon} size={14} color={colors.blueText} />
           <Text style={{ color: colors.text, fontSize: 14, fontFamily: font.bold }}>{title}</Text>
         </View>
         <Text style={{ color: colors.text2, fontSize: 14, fontFamily: font.bold }}>{pts}</Text>
@@ -220,7 +175,7 @@ function BreakdownRow({
 
 const s = StyleSheet.create({
   sechead: { color: colors.text, fontSize: 15, fontFamily: font.bold, marginTop: 14, marginBottom: 7 },
-  bar: { marginTop: 8, height: 6, borderRadius: 3, backgroundColor: colors.surface2, overflow: 'hidden' },
+  bar: { marginTop: 8, height: 6, borderRadius: 3, backgroundColor: colors.track, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 3, backgroundColor: colors.blue },
   miniBtn: {
     paddingVertical: 6,
@@ -235,18 +190,8 @@ const s = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: colors.surface2,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.lineStrong,
   },
-  input: {
-    backgroundColor: colors.surface2,
-    borderRadius: 12,
-    padding: 14,
-    color: colors.text,
-    fontSize: 16,
-    fontFamily: font.regular,
-  },
-  miniCta: { backgroundColor: colors.blue, borderRadius: 12, padding: 13, alignItems: 'center' },
-  miniCtaGhost: { backgroundColor: colors.surface2, paddingHorizontal: 20 },
 });

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, Text, View, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './Icon';
 import Svg, { Circle } from 'react-native-svg';
 import { colors, font } from '../theme';
 
@@ -28,7 +28,7 @@ export function RingVisual({ current = 96, floor = 128 }: { current?: number; fl
   return (
     <View style={[v.tile, v.center]}>
       <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.08)" strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.track} strokeWidth={stroke} fill="none" />
         <Circle
           cx={size / 2}
           cy={size / 2}
@@ -49,7 +49,7 @@ export function RingVisual({ current = 96, floor = 128 }: { current?: number; fl
 export function ScoreVisual({ score = 83 }: { score?: number }) {
   return (
     <View style={[v.tile, v.center]}>
-      <Ionicons name="shield-checkmark" size={20} color={colors.green} />
+      <Icon name="shield-checkmark" size={20} color={colors.green} />
       <Text style={[v.big, { color: colors.green }]}>{score}</Text>
     </View>
   );
@@ -58,16 +58,21 @@ export function ScoreVisual({ score = 83 }: { score?: number }) {
 export function StreakVisual({ days = 12 }: { days?: number }) {
   return (
     <View style={[v.tile, v.center, { backgroundColor: colors.flameSoft }]}>
-      <Ionicons name="flame" size={22} color={colors.flame} />
+      <Icon name="flame" size={22} color={colors.flame} />
       <Text style={[v.big, { color: colors.flame }]}>{days}</Text>
     </View>
   );
 }
 
+/** A tinted tile with an icon, for features without a picture. */
+export function IconVisual({ children }: { children: React.ReactNode }) {
+  return <View style={[v.tile, v.center, { backgroundColor: colors.blueSoft, borderColor: colors.blueSoft }]}>{children}</View>;
+}
+
 export function ReminderVisual() {
   return (
     <View style={[v.tile, v.center]}>
-      <Ionicons name="notifications" size={22} color={colors.blueLight} />
+      <Icon name="notifications" size={22} color={colors.blueText} />
       <Text style={v.small}>7:30 pm</Text>
     </View>
   );
@@ -91,7 +96,9 @@ const v = StyleSheet.create({
     width: TILE,
     height: TILE,
     borderRadius: 18,
-    backgroundColor: colors.surface2,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
     overflow: 'hidden',
   },
   center: { alignItems: 'center', justifyContent: 'center' },
@@ -102,11 +109,11 @@ const v = StyleSheet.create({
     right: 6,
     bottom: 6,
     borderRadius: 8,
-    backgroundColor: 'rgba(10,14,21,0.82)',
+    backgroundColor: 'rgba(255,255,255,0.92)',
     paddingVertical: 2,
     alignItems: 'center',
   },
-  photoChipText: { color: colors.blueLight, fontSize: 13, fontFamily: font.heavy },
+  photoChipText: { color: colors.blueText, fontSize: 13, fontFamily: font.heavy },
   ringText: { position: 'absolute', color: colors.text, fontSize: 16, fontFamily: font.heavy },
   big: { fontSize: 19, fontFamily: font.heavy, marginTop: 1 },
   small: { color: colors.text2, fontSize: 11.5, fontFamily: font.bold, marginTop: 3 },
