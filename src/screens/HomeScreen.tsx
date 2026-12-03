@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../components/Icon';
@@ -15,6 +15,7 @@ import { SITE_LABEL, dayDiff, daysSinceDoseChange, daysSinceShot, formatDose, sh
 import { WEEKLY_LIFT_TARGET, nextWorkout, planDef, workoutName } from '../lib/strength';
 import { dailyCalories, holdingWeight } from '../lib/plan';
 import { track } from '../lib/analytics';
+import { askForReviewSoon } from '../lib/review';
 import type { TabProps } from '../nav';
 import { SourcesLink } from '../components/SourcesLink';
 
@@ -34,6 +35,14 @@ export function HomeScreen({ navigation }: TabProps<'Today'>) {
   const { profile, doseLogs, sideEffects, skippedShots } = state;
   const floor = floorG(profile);
   const protein = todayProtein(state);
+  // The moment today's protein goal is reached (from any way of logging), Apple's rating prompt may
+  // follow; lib/review decides whether it's due.
+  const goalHit = protein >= floor;
+  const wasGoalHit = useRef(goalHit);
+  useEffect(() => {
+    if (goalHit && !wasGoalHit.current) askForReviewSoon('goal_hit');
+    wasGoalHit.current = goalHit;
+  }, [goalHit]);
   const streak = currentStreak(state);
   const lifts = liftsLast7(state);
   const liftedToday = Boolean(state.liftDates[dateKey()]);

@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { Linking, Platform } from 'react-native';
 import { designCaptureTrialDays } from './designCapture';
 import type {
   CustomerInfo,
@@ -148,6 +149,9 @@ export function initPurchases(onEntitled: (entitled: boolean, trialEndsAt: numbe
       Purchases = null;
       return;
     }
+    enableAppleAdsAttribution(rc);
+    // Also how Keep Pro arrives without a purchase on the paywall: an offer code redeemed in Apple's
+    // sheet or before installing, or a restore RevenueCat does at launch. The paywall watches the flag.
     rc.addCustomerInfoUpdateListener((info) => onEntitled(isEntitled(info), renewingTrialEnd(info)));
     try {
       const info = await rc.getCustomerInfo();
@@ -156,6 +160,44 @@ export function initPurchases(onEntitled: (entitled: boolean, trialEndsAt: numbe
       // Offline at launch: keep whatever the local store already says.
     }
   })();
+}
+
+/**
+ * Apple Ads attribution: RevenueCat sends Apple's AdServices token, so each trial and purchase is
+ * matched to the Apple Ads campaign and keyword behind the install. No tracking prompt, no IDFA.
+ * It runs from the first launch, which an over-the-air update could never reach. Best-effort: a
+ * failure here never touches purchases.
+ */
+function enableAppleAdsAttribution(rc: PurchasesModule): void {
+  if (Platform.OS !== 'ios') return;
+  try {
+    rc.enableAdServicesAttributionTokenCollection().catch(() => {});
+  } catch {
+    // A native module without the method: attribution just stays off.
+  }
+}
+
+/** Apple's page for redeeming an offer code for Keep, for when the in-app sheet can't open. */
+export const REDEEM_CODE_URL = 'https://apps.apple.com/redeem?ctx=offercodes&id=6802938944';
+
+/**
+ * "Have a code?": opens Apple's offer-code sheet. A redeemed code reaches the app like a purchase,
+ * so RevenueCat's listener turns Keep Pro on and the paywall moves on by itself (no Restore needed).
+ * Without the sheet (development, web, or it failed to open) it opens Apple's redeem page instead.
+ */
+export async function redeemOfferCode(): Promise<'sheet' | 'link'> {
+  await ready;
+  const rc = Purchases;
+  if (rc && Platform.OS === 'ios') {
+    try {
+      await rc.presentCodeRedemptionSheet();
+      return 'sheet';
+    } catch {
+      // Fall back to Apple's redeem page below.
+    }
+  }
+  await Linking.openURL(REDEEM_CODE_URL);
+  return 'link';
 }
 
 /**

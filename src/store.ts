@@ -111,6 +111,8 @@ type State = {
   remindersOn: boolean;
   /** When a renewing free trial converts to paid, from RevenueCat; null otherwise. */
   trialEndsAt: number | null;
+  /** When Keep last showed Apple's rating prompt (lib/review); this phone only, never synced. */
+  reviewAskedAt: number | null;
   /**
    * The account this phone's data belongs to. Never synced. When a different account signs in, the
    * phone starts clean, so one person's logs can never be backed up into someone else's account.
@@ -146,6 +148,7 @@ type State = {
   setAiConsent: (v: boolean) => void;
   setRemindersOn: (v: boolean) => void;
   setTrialEndsAt: (v: number | null) => void;
+  setReviewAskedAt: (at: number) => void;
   setAccountId: (id: string | null) => void;
   resetAll: () => void;
   /** Replaces local data with a cloud backup (used at sign-in). */
@@ -260,6 +263,7 @@ export const useStore = create<State>()(
       aiConsent: false,
       remindersOn: false,
       trialEndsAt: null,
+      reviewAskedAt: null,
       accountId: null,
 
       setProfile: (p) => set((s) => ({ profile: { ...s.profile, ...p } })),
@@ -353,6 +357,7 @@ export const useStore = create<State>()(
       setAiConsent: (v) => set({ aiConsent: v }),
       setRemindersOn: (v) => set({ remindersOn: v }),
       setTrialEndsAt: (v) => set({ trialEndsAt: v }),
+      setReviewAskedAt: (at) => set({ reviewAskedAt: at }),
       setAccountId: (id) => set({ accountId: id }),
       // Erases the plan and logs but not the subscription (that belongs to the Apple ID) or the
       // account they belong to; signing out clears that separately.

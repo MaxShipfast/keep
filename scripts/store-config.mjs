@@ -33,9 +33,9 @@ function tableValue(label) {
   return m[1];
 }
 
-// Slide 05 ("Never guess your next site") showed a suggested injection site. Keep stopped suggesting
-// sites for App Review guideline 1.4.2 (Nov 2026), so the listing leaves that slide out.
-const SLIDES = [1, 2, 3, 4, 6, 7, 8];
+// The 1.1.1 set: eight slides (STORE_LISTING.md section 2). 1.1.0 left out its slide 05, which showed
+// a suggested injection site; in 1.1.1, 05 is the muscle check.
+const SLIDES = [1, 2, 3, 4, 5, 6, 7, 8];
 const shots = (dir) => SLIDES.map((n) => `${dir}${String(n).padStart(2, '0')}.png`);
 
 const info = {
@@ -46,7 +46,8 @@ const info = {
   description: blockAfter('### Description'),
   supportUrl: 'https://keep-scan.shipfastvc.workers.dev/support',
   privacyPolicyUrl: 'https://keep-scan.shipfastvc.workers.dev/privacy',
-  // No releaseNotes: 1.1.0 is the app's first release, and Apple refuses What's New on a first version.
+  // What's New. 1.1.0 had none: it was the first release, and Apple refuses What's New on a first version.
+  releaseNotes: blockAfter("### What's New (1.1.1)"),
   screenshots: {
     APP_IPHONE_67: shots('store-screenshots/'), // the 6.9" slot, 1320×2868
     APP_IPHONE_65: shots('store-screenshots/6.5-inch/'), // 1284×2778
@@ -55,7 +56,7 @@ const info = {
 const notes = blockAfter('use this 1.1 text');
 
 const BASE = {
-  version: '1.1.0',
+  version: '1.1.1',
   copyright: tableValue('Copyright'),
   release: { automaticRelease: true },
   categories: ['HEALTH_AND_FITNESS', 'FOOD_AND_DRINK'],
@@ -98,6 +99,7 @@ max('Name', info.title, 30);
 max('Subtitle', info.subtitle, 30);
 max('Promotional text', info.promoText, 170);
 max('Description', info.description, 4000);
+max("What's New", info.releaseNotes, 4000);
 max('Review notes', notes, 4000);
 const kwBytes = Buffer.byteLength(info.keywords.join(','));
 if (kwBytes > 100) problems.push(`Keywords: ${kwBytes} bytes (max 100)`);
@@ -126,5 +128,5 @@ const config = { configVersion: 0, apple: { ...BASE, info: { 'en-US': info }, re
 writeFileSync(`${root}store.config.json`, `${JSON.stringify(config, null, 2)}\n`);
 console.log(
   `store.config.json written: name ${info.title.length}, subtitle ${info.subtitle.length}, promo ${info.promoText.length}, ` +
-    `keywords ${kwBytes} bytes, description ${info.description.length}, review notes ${notes.length}, ${info.screenshots.APP_IPHONE_67.length + info.screenshots.APP_IPHONE_65.length} screenshots`
+    `keywords ${kwBytes} bytes, description ${info.description.length}, what's new ${info.releaseNotes.length}, review notes ${notes.length}, ${info.screenshots.APP_IPHONE_67.length + info.screenshots.APP_IPHONE_65.length} screenshots`
 );

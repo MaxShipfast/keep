@@ -25,6 +25,7 @@ import {
 } from '../lib/strength';
 import { confirmAction } from '../lib/confirm';
 import { track } from '../lib/analytics';
+import { askForReviewSoon } from '../lib/review';
 import type { RootStackParamList } from '../nav';
 
 type P<T extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, T>;
@@ -367,6 +368,8 @@ export function WorkoutDoneScreen({ navigation, route }: P<'WorkoutDone'>) {
   const next = nextWorkout(sessions);
   // popTo goes back to the tabs already in the stack; navigate would stack a second copy (React Navigation 7).
   const home = () => navigation.popTo('Home', { screen: 'Today' });
+  // A finished session is a win: Apple's rating prompt may follow once the screen has shown (lib/review).
+  useEffect(() => askForReviewSoon('workout_done', 1200), []);
   return (
     <Screen>
       <View style={{ flex: 1, justifyContent: 'center' }}>

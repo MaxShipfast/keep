@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../components/Icon';
@@ -19,6 +19,7 @@ import {
   getPlans,
   purchase,
   restore,
+  redeemOfferCode,
   purchasesAreMock,
   describeError,
   type Plan,
@@ -61,6 +62,7 @@ export function PaywallScreen({ navigation }: Props) {
   const checks = useStore((st) => st.muscleChecks);
   const setProfile = useStore((st) => st.setProfile);
   const setEntitled = useStore((st) => st.setEntitled);
+  const entitled = useStore((st) => st.entitled);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<StoreErrorMessage | null>(null);
@@ -92,11 +94,34 @@ export function PaywallScreen({ navigation }: Props) {
     loadPlans();
   }, [loadPlans]);
 
-  const unlock = () => {
+  // A purchase and RevenueCat's listener can both report Keep Pro; only the first one moves on.
+  const unlocked = useRef(false);
+  const unlock = (): boolean => {
+    if (unlocked.current) return false;
+    unlocked.current = true;
     setEntitled(true);
     setProfile({ onboarded: true });
     // The optional-account prompt only exists when cloud backup is switched on.
     navigation.reset({ index: 0, routes: [{ name: syncEnabled ? 'SaveProgress' : 'Reminders' }] });
+    return true;
+  };
+
+  // Keep Pro can arrive without a purchase here: an offer code redeemed in Apple's sheet or before
+  // installing, or a subscription this Apple ID already has. RevenueCat's listener sets `entitled`,
+  // and the paywall moves on by itself, so nobody has to find "Restore purchase".
+  useEffect(() => {
+    if (!entitled || busy) return;
+    if (unlock()) track('paywall_auto_unlock');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entitled, busy]);
+
+  const onCode = async () => {
+    if (busy) return;
+    try {
+      track('offer_code_open', { via: await redeemOfferCode() });
+    } catch {
+      Alert.alert("Couldn't open code redemption", 'Open the App Store, tap your photo, then Redeem Gift Card or Code.');
+    }
   };
 
   const plan = plans.find((p) => p.id === selected) ?? plans[0];
@@ -310,6 +335,11 @@ export function PaywallScreen({ navigation }: Props) {
               })
             )}
           </View>
+          {loading ? null : (
+            <Pressable onPress={onCode} disabled={busy} hitSlop={10} accessibilityRole="button" style={s.codeLink}>
+              <Text style={s.codeLinkText}>Have a code?</Text>
+            </Pressable>
+          )}
 
           {plan ? (
             <>
@@ -518,6 +548,8 @@ const s = StyleSheet.create({
     marginTop: 12,
     lineHeight: 18,
   },
+  codeLink: { alignSelf: 'center', marginTop: 14, paddingVertical: 4, paddingHorizontal: 8 },
+  codeLinkText: { color: colors.blueText, fontSize: 15, fontFamily: font.semibold },
   linkRow: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 8 },
   legalLink: {
     color: colors.text2,

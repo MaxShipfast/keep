@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NavigationContainer, DefaultTheme, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import { AppState, View } from 'react-native';
 import {
   useFonts,
@@ -14,6 +15,7 @@ import { colors } from './src/theme';
 import { useStore } from './src/store';
 import { initAnalytics, track } from './src/lib/analytics';
 import { initPurchases } from './src/lib/purchases';
+import { useFirstSessionUpdate } from './src/lib/updates';
 import type { RootStackParamList } from './src/nav';
 import { WelcomeScreen, ComputingScreen, RevealScreen, ProjectionScreen } from './src/screens/OnboardingScreens';
 import {
@@ -59,6 +61,10 @@ import {
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
+// The splash screen stays up until the first screen can show (fonts, saved state, account check,
+// and on a first session a waiting over-the-air update), instead of a blank screen in between.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
 const theme = {
   ...DefaultTheme,
   colors: { ...DefaultTheme.colors, background: colors.ground, card: colors.ground, text: colors.text, primary: colors.blue },
@@ -79,6 +85,13 @@ export default function App() {
   // Everyone needs an account: whether this phone holds a session decides the first screen.
   const [hasAccount, setHasAccount] = useState<boolean | null>(accountRequired ? null : true);
   const navRef = useNavigationContainerRef<RootStackParamList>();
+  // Before onboarding is done, launch waits briefly for a new over-the-air update (lib/updates).
+  const updateSettled = useFirstSessionUpdate(hydrated && !onboarded);
+  const ready = fontsLoaded && hydrated && hasAccount !== null && updateSettled;
+
+  useEffect(() => {
+    if (ready) SplashScreen.hide();
+  }, [ready]);
 
   useEffect(() => {
     const unsubHydration = useStore.persist.onFinishHydration(() => setHydrated(true));
@@ -89,6 +102,8 @@ export default function App() {
       setHydrated(true);
       setHasAccount((v) => v ?? false);
     }, 4000);
+    // And the splash screen never outstays a stuck launch.
+    const splashTimer = setTimeout(() => SplashScreen.hide(), 10000);
     initAnalytics();
     track('app_open');
     let reminderTimer: ReturnType<typeof setTimeout> | null = null;
@@ -146,6 +161,7 @@ export default function App() {
       unwatchSession();
       unsubHydration();
       clearTimeout(gateTimer);
+      clearTimeout(splashTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -161,7 +177,7 @@ export default function App() {
     rescheduleReminders().catch(() => {});
   }, [hydrated]);
 
-  if (!fontsLoaded || !hydrated || hasAccount === null) {
+  if (!ready) {
     return <View style={{ flex: 1, backgroundColor: colors.ground }} />;
   }
 

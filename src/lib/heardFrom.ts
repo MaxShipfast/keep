@@ -36,10 +36,10 @@ export const HEARD_FROM: readonly HeardFromOption[] = [
 ];
 
 /**
- * Off for the 1.1.0 resubmission: turning it on also needs the App Privacy label and the privacy
- * policy updated (STORE_LISTING §12), so it ships with 1.1.1.
+ * On from 1.1.1. Shipping it also needs the App Privacy label (Other Data, linked, not tracking)
+ * and the privacy policy sentence (STORE_LISTING §12) in place before the version is submitted.
  */
-export const ASK_HEARD_FROM = false;
+export const ASK_HEARD_FROM = true;
 
 /** Longest answer typed after "Other". */
 export const OTHER_MAX = 40;

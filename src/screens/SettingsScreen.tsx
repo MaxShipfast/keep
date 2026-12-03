@@ -11,6 +11,7 @@ import { dailyCalories, heightText, holdingWeight } from '../lib/plan';
 import { clockLabel } from './QuizScreens';
 import { syncEnabled, currentEmail, signOut, deleteAccount, backupNow } from '../lib/sync';
 import { reminderPermission, enableReminders, disableReminders } from '../lib/reminders';
+import { WRITE_REVIEW_URL } from '../lib/review';
 import type { RootStackParamList } from '../nav';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
@@ -182,6 +183,11 @@ export function SettingsScreen({ navigation }: Props) {
           <Text style={s.rowVal}>{state.entitled ? 'Active' : 'Inactive'}</Text>
         </View>
         <LinkRow title="Manage or cancel subscription" url={MANAGE_SUBSCRIPTIONS_URL} />
+      </View>
+
+      <Text style={s.groupTitle}>Feedback</Text>
+      <View style={s.group}>
+        <LinkRow title="Rate Keep" url={WRITE_REVIEW_URL} first />
       </View>
 
       <Text style={s.groupTitle}>Legal</Text>

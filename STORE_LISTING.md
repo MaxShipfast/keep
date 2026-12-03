@@ -1,14 +1,15 @@
 # Keep — App Store submission pack
 
 Everything App Store Connect asks for, in the order you meet it. Copy each field verbatim; every
-length was checked against Apple's limits on 28 Sep 2026, and again for the 1.1.0 copy on 2 Oct 2026.
+length was checked against Apple's limits on 28 Sep 2026, and again for the 1.1.0 copy on 2 Oct 2026
+and the 1.1.1 copy on 3 Dec 2026.
 
 ## 1. App Information (App Store Connect → your app → General → App Information)
 
 | Field | Value |
 |---|---|
 | Name (2–30 chars) | `Keep: GLP-1 Protein Tracker` (27) |
-| Subtitle (≤30) | `Shot log, strength & meal scan` (30) |
+| Subtitle (≤30) | `Muscle, meal scan & shot log` (28; 1.1.0 had `Shot log, strength & meal scan`) |
 | Primary category | Health & Fitness |
 | Secondary category | Food & Drink |
 | Content rights | Does not contain, show, or access third-party content |
@@ -23,7 +24,7 @@ App Store Connect already shows this name. It can only change while a version is
 no Apple login is needed. App Privacy (section 11) and the review attachment can't be set through
 the API, so they stay manual.
 
-## 2. Version page (Distribution → iOS App → 1.1.0)
+## 2. Version page (Distribution → iOS App → 1.1.1)
 
 ### Promotional text (≤170, editable any time without review)
 
@@ -34,10 +35,13 @@ Up to 40% of weight lost on a GLP-1 can be lean mass. Keep Pro helps protect you
 ### Keywords (≤100 bytes, each keyword longer than two characters)
 
 ```
-semaglutide,tirzepatide,glp1,weight,loss,injection,muscle,workout,calorie,food,diet,pill,lean,nausea
+semaglutide,tirzepatide,glp1,weight,loss,injection,strength,women,workout,food,diet,pill,fat
 ```
 
-100 bytes. No word repeats the name or subtitle (Apple already indexes those). Drug brand names
+92 bytes, from the 1.1.1 research (`keep-launch/research/apple-ads-aso.md`, section 7). `muscle` moved
+into the subtitle, and `calorie`, `lean` and `nausea` made room for `strength`, `women` and `fat`.
+`dose` stays out: the guideline 1.4.2 rejection was about doses, and its fix removed the word.
+No word repeats the name or subtitle (Apple already indexes those). Drug brand names
 (Ozempic, Wegovy, Mounjaro, Zepbound) are deliberately left out: they are trademarks, and Apple
 forbids trademarked terms and other companies' names in keywords (guideline 2.3.7). They appear
 only descriptively in the description, with ® and an attribution line.
@@ -104,9 +108,17 @@ Ozempic® and Wegovy® are registered trademarks of Novo Nordisk A/S. Mounjaro®
 | Field | Value |
 |---|---|
 | Copyright | `2026 Shipfast VC` (as already set in App Store Connect) |
-| What's New | not shown for a first release; if a version is already live, use the text below |
-| Build | the newest 1.1.0 build |
+| What's New | the 1.1.1 text below (`store-config.mjs` sends it) |
+| Build | the newest 1.1.1 build |
 | Version release | Manually release (recommended, so you pick launch day) |
+
+### What's New (1.1.1)
+
+```
+- Got an offer code? Tap "Have a code?" on the Keep Pro screen to redeem it. Keep Pro now unlocks as soon as the code is redeemed, with no need to restore.
+- You can now rate Keep from Settings.
+- Small fixes and improvements.
+```
 
 ### What's New (1.1.0)
 
@@ -126,32 +138,39 @@ Keep 1.1 is our biggest update yet.
 
 ### Screenshots (one iPhone set is enough)
 
-`eas metadata:push` uploads both sets in this order and removes the old six dark-design screenshots
-(they're listed in `store.config.json`):
+`eas metadata:push` uploads both sets in this order and replaces the screenshots already on the
+listing (they're listed in `store.config.json`):
 
 - **iPhone 6.9" Display** (`APP_IPHONE_67`): `store-screenshots/01…08.png` (1320×2868)
 - **iPhone 6.5" Display** (`APP_IPHONE_65`): `store-screenshots/6.5-inch/01…08.png` (1284×2778).
   The 6.5" slot rejects 6.9" files with a "dimensions are wrong" error.
 
-All are opaque RGB PNGs made from real screens of the app (iPhone 17 simulator, light theme, a sample
-user; see `store-screenshots/generator/README.md`). App Store Connect scales them down for every
-smaller iPhone. No iPad set is needed (`supportsTablet: false`).
+All are opaque RGB PNGs made from real screens of the app (light theme, a sample user; see
+`store-screenshots/generator/README.md`). The 1.1.1 captures of Today, the meal scan, the muscle
+check and the doctor report come from the web preview laid out as an iPhone 17
+(`capture-web.mjs`), because this Mac has no iOS simulator runtime. The other screens are iPhone 17
+simulator captures from 1.1.0. App Store Connect scales them down for every smaller iPhone. No iPad
+set is needed (`supportsTablet: false`).
 
 | # | Caption | Screen shown |
 |---|---|---|
-| 1 | Lose the fat. Keep the muscle. | Today: protein ring (84/106g), with the shot-logged and strength cards enlarged |
-| 2 | Eat less. Hit your protein. | Scan of a salmon poke bowl, with the macros and "Floor hit" enlarged (the app now says "Goal hit") |
-| 3 | Workouts that protect muscle. | Choose your plan (home or gym, three levels), with this week's strength card |
-| 4 | Track strength, not just weight. | Monthly muscle check: chair stands 12 → 15 next to weight |
-| ~~5~~ | ~~Never guess your next site.~~ | Removed from the listing on 16 Nov 2026: it showed the suggested next site, which went in the guideline 1.4.2 fix |
+| 1 | GLP-1 Protein Tracker | Today: protein ring (84/106g), with the shot-logged and strength cards enlarged |
+| 2 | Works with any GLP-1. | Semaglutide, tirzepatide, orforglipron or "Something else", over the Meds tab |
+| 3 | Help protect your muscle. | Choose your plan (home or gym, three levels), with today's protein ring enlarged |
+| 4 | See the protein in any meal. | Scan of a salmon poke bowl, with the macros and "Goal hit" enlarged |
+| 5 | Track strength, not just weight. | Monthly muscle check: chair stands 12 → 15 next to weight |
 | 6 | Get ahead of queasy days. | Gentle protein for a nausea day, with the week's check-ins and pattern |
 | 7 | Walk in prepared. | The one-page doctor visit report beside the report screen |
 | 8 | Every win, in one place. | Progress: weight, muscle check, Muscle Guard 83, streak |
 
-Search results show only the first three, so 1–3 carry the promise → protein → strength story.
-Two looks are rendered: light (exported now) and bold blue (`node export.mjs final-bold` in the
-generator). Drug brand names never appear: the Meds screens and the report use a generic
-medication name ("Tirzepatide").
+This is the 1.1.1 order from `keep-launch/research/apple-ads-aso.md` §7.4. Search results show only
+the first three, so 1–3 say what Keep is, that it fits any GLP-1, and that it helps protect muscle.
+1.1.0's slide 5 ("Never guess your next site") left the listing on 16 Nov 2026: it showed the
+suggested next site, which went in the guideline 1.4.2 fix.
+Only the light look is current. The bold blue set in the generator is still 1.1.0's, so run
+`node benefit.mjs bold` before `node export.mjs final-bold`. Drug brand names never appear: the
+Meds screens and the report use a generic medication name ("Tirzepatide"), and slide 2 names each
+GLP-1 by what it contains.
 The exercise pictures (RepDB) are kept out of the screenshots: RepDB's free licence covers use
 inside the app, so ask support@repdb.co before showing them in store marketing.
 
@@ -286,6 +305,33 @@ doesn't give treatment guidance. The Terms of Use set no minimum age, so no over
 
 ## 9. Before you press Submit
 
+For 1.1.1:
+
+1. Build when you can test it the same day: `eas build -p ios --profile production --auto-submit`
+   (no `--what-to-test`). It lands in TestFlight.
+2. Run the TestFlight checks below.
+3. Do the section 12 steps: App Privacy, the privacy policy sentences with a backend deploy, and
+   RevenueCat → Integrations → Apple Search Ads.
+4. `node scripts/store-config.mjs`, then `eas metadata:push --non-interactive`: subtitle, keywords,
+   What's New, review notes and the eight screenshots.
+5. Select the 1.1.1 build on the version page and submit for review.
+
+TestFlight checks for 1.1.1 (about 15 minutes):
+
+- **Where did you hear about Keep?** Settings → Sign out (this clears the phone). Answer the setup
+  questions at about 60 kg / 176 cm, where the goal slider used to stick, and create a test account
+  with email. The question comes before your plan: try the Other box (type a few words), then tap
+  Skip. Go on to the paywall, then Settings → Delete account.
+- **Have a code?** The link on the paywall opens Apple's code sheet; close it and the paywall still
+  works. A redeemed code should unlock Keep Pro without Restore. TestFlight purchases use Apple's
+  sandbox, so if a real code won't redeem there, check it on the App Store build after release
+  (`keep-launch/tracking/owner-steps.md` §5 has the steps).
+- **Rate Keep:** Settings → Feedback → Rate Keep opens Keep's "Write a Review" page in the App Store.
+- **Review prompt:** nothing to test. Apple never shows it in TestFlight.
+- **Updates in the first session:** nothing to tap now. Once 1.1.1 has a published update
+  (`node scripts/ota-update.mjs`, never a plain `eas update`), a fresh install holds the splash
+  screen for up to 4 seconds on first launch and starts on that update.
+
 For 1.1.0 (the rejected "1.0" version was renamed to 1.1.0 by the metadata push):
 
 1. Build and upload: `eas build -p ios --profile production --auto-submit --non-interactive`.
@@ -328,7 +374,7 @@ Accounts live on the `accounts` branch. Before submitting a build that includes 
   Also change Purchases → Purchase History to **linked**, because RevenueCat now uses the account ID.
 - **Privacy policy:** the accounts version is live (deployed 2 Oct 2026 from the backend's
   `accounts` branch, worker version `9e0289db`).
-- **Review notes and Apple's information request:** use this 1.1 text (3,959 of 4,000
+- **Review notes and Apple's information request:** use this 1.1 text (3,958 of 4,000
   characters). The recording must now also show creating an account and deleting it.
 
 ```
@@ -356,7 +402,7 @@ No sample files are needed.
 - Sign in with Apple and Google Sign-In: optional sign-in.
 - OpenAI API: estimates nutrition from meal photos, only after the user allows it. Photos are not stored or used to train AI models.
 - Cloudflare Workers: our scan server and the privacy policy, terms and support pages.
-Keep collects no analytics in this version and has no advertising SDKs. Reminders are scheduled on the device.
+The only analytics is one optional question: where the user heard of Keep. No advertising SDKs. Reminders are scheduled on the device.
 
 5. Regional differences
 The app works the same in every region. It is English only. The weight unit defaults to pounds or kilograms based on the device region.
@@ -367,7 +413,7 @@ Keep is a consumer nutrition and fitness app, not a healthcare service. It is no
 Thank you.
 ```
 
-## 12. When "Where did you hear about Keep?" ships (the first build after 1.1.0)
+## 12. When "Where did you hear about Keep?" ships (1.1.1)
 
 The question sits between creating the account and seeing the plan. The answer goes into the
 account's cloud backup (`profile.heardFrom`, plus `heardFromOther` for typed text) and onto the
@@ -378,13 +424,19 @@ RevenueCat customer (`$mediaSource` and a `heard_from` attribute). So before sub
 - **Privacy policy:** add to the Analytics section, then deploy the backend: "Keep asks once where
   you heard about it. The question is optional. If you answer, your answer is saved with your
   account and added to your RevenueCat record, so we can see which channels bring people to Keep."
-- **Review notes:** "Keep collects no analytics in this version" stops being exact; say instead
-  that the only analytics is the optional one-question survey after sign-up.
+- **Review notes:** done in the section 11 text, which now says the only analytics is that one
+  optional question.
+- **Apple Ads attribution (also 1.1.1):** RevenueCat now collects Apple's AdServices token, which
+  matches trials and purchases to the Apple Ads campaign and keyword. No tracking prompt, no IDFA.
+  Turn on RevenueCat → Integrations → Apple Search Ads, add Usage Data → **Advertising Data**
+  (linked, not tracking, purpose Analytics) to App Privacy, and add the Apple Ads sentence from
+  `keep-launch/tracking/owner-steps.md` §4 to the privacy policy.
 - Read the answers with `keep-ops/heard-from.sh` (accounts per answer, how many saw the paywall,
   how many are Pro, and the words typed after "Other").
-- **Over-the-air updates are on from 1.1.1** (expo-updates, EAS Update channel `production`,
-  runtime policy "appVersion"). Add Expo to the privacy policy's service providers ("delivers app
+- **Over-the-air updates are on since 1.1.0** (expo-updates, EAS Update channel `production`,
+  runtime policy "appVersion", so an update reaches only the app version it was published for).
+  If the privacy policy doesn't list Expo yet, add it to the service providers ("delivers app
   updates; receives the app version and device type"). Publish JavaScript-only fixes with
   `node scripts/ota-update.mjs "message"` (run `--check` first), never a plain `eas update`, which
   would bundle this Mac's development .env. New native modules, permissions or plugins still need
-  a normal build and review.
+  a normal build and review: 1.1.1 adds one (expo-store-review, for the review prompt).

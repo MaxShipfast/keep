@@ -73,14 +73,43 @@ const flameMark = (cx, bottom, height) => {
 const glow = (cx, cy, w, h) =>
   `<div style="position:absolute;left:${cx - w / 2}px;top:${cy - h / 2}px;width:${w}px;height:${h}px;border-radius:50%;background:${T.glow};filter:blur(120px)"></div>`;
 
-function textBlock({ eyebrow, ico, line1, line2, sub }) {
-  return `<div style="position:absolute;left:0;top:150px;width:${W}px;padding:0 100px;box-sizing:border-box;text-align:center;z-index:40">
-    <div style="display:inline-flex;align-items:center;gap:14px;padding:16px 30px;border-radius:100px;background:${T.pillBg};color:${T.pillInk};font-size:36px;font-weight:700;letter-spacing:-0.2px">
-      ${icon(ico, 38, T.pillInk)}<span>${eyebrow}</span></div>
-    <div style="margin-top:44px;font-size:128px;font-weight:800;letter-spacing:-4.6px;line-height:1.03;color:${T.ink}">
+// The eyebrow pill is optional; `size` is the headline's font size (letter spacing follows it).
+function textBlock({ eyebrow, ico, line1, line2, sub, size = 128, top = 150 }) {
+  const pill = eyebrow
+    ? `<div style="display:inline-flex;align-items:center;gap:14px;padding:16px 30px;border-radius:100px;background:${T.pillBg};color:${T.pillInk};font-size:36px;font-weight:700;letter-spacing:-0.2px">
+      ${icon(ico, 38, T.pillInk)}<span>${eyebrow}</span></div>`
+    : '';
+  return `<div style="position:absolute;left:0;top:${top}px;width:${W}px;padding:0 100px;box-sizing:border-box;text-align:center;z-index:40">
+    ${pill}
+    <div style="margin-top:${eyebrow ? 44 : 0}px;font-size:${size}px;font-weight:800;letter-spacing:${(-size * 0.036).toFixed(1)}px;line-height:1.03;color:${T.ink};white-space:nowrap">
       ${line1}<br><span style="color:${T.accent}">${line2}</span></div>
     <div style="margin:38px auto 0;max-width:1010px;font-size:46px;font-weight:600;line-height:1.32;letter-spacing:-0.4px;color:${T.sub};text-wrap:balance">${sub}</div>
   </div>`;
+}
+
+/**
+ * The GLP-1s Keep is set up for, by what they contain (store screenshots carry no brand names): the
+ * quiz's weekly shots, daily pills and "Something else", which takes any name.
+ */
+const GLP1S = [
+  ['Semaglutide', 'Weekly shot or daily pill', ['Syringe', 'Pill']],
+  ['Tirzepatide', 'Weekly shot', ['Syringe']],
+  ['Orforglipron', 'Daily pill', ['Pill']],
+  ['Something else', 'Type in the GLP-1 you take', ['PencilSimple']],
+];
+const CHECK = `<svg width="34" height="34" viewBox="0 0 24 24"><path d="M5 12.5l4.3 4.3L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function medList({ x, y, w, row = 160 }) {
+  const rows = GLP1S.map(
+    ([name, form, icons], i) => `<div style="display:flex;align-items:center;gap:34px;padding:0 46px;height:${row}px;${i ? 'border-top:2px solid rgba(16,24,40,0.07);' : ''}">
+      <div style="width:100px;height:100px;border-radius:30px;background:${T.pillBg};display:flex;align-items:center;justify-content:center;gap:2px;flex:none">${icons.map((n) => icon(n, icons.length > 1 ? 46 : 58, T.pillInk)).join('')}</div>
+      <div style="flex:1;min-width:0;text-align:left">
+        <div style="font-size:56px;font-weight:800;letter-spacing:-1.4px;line-height:1.08;color:${T.ink}">${name}</div>
+        <div style="margin-top:6px;font-size:38px;font-weight:600;letter-spacing:-0.3px;line-height:1.2;color:${T.sub}">${form}</div>
+      </div>
+      <div style="width:66px;height:66px;border-radius:50%;background:${T.accent};display:flex;align-items:center;justify-content:center;flex:none">${CHECK}</div>
+    </div>`
+  ).join('');
+  return `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;border-radius:48px;background:#fff;box-shadow:${T.cardShadow};z-index:30;overflow:hidden">${rows}</div>`;
 }
 
 // iPhone 17 frame around a 440×956pt screen at scale k. The capture is 402×874pt (iPhone 17).
@@ -134,48 +163,51 @@ const PW = 440 * K + 2 * (Math.round(3.6 * K) + Math.round(6.5 * K));
 const centre = (shift = 0) => Math.round((W - PW) / 2 + shift);
 const PY = 860;
 
+// 1.1.1 order (keep-launch/research/apple-ads-aso.md §7.4): four new slides, then four from 1.1.0.
 const slides = {
   '01': () => {
     const p = { name: 'today', k: K, x: centre(), y: PY };
     return (
       flameMark(W / 2, PY + 760, 1500) +
-      textBlock({ eyebrow: 'Made for GLP-1 users', ico: 'ShieldCheck', line1: 'Lose the fat.', line2: 'Keep the muscle.', sub: 'Protein, strength and shots in one plan, built around your medication.' }) +
+      textBlock({ line1: 'GLP-1', line2: 'Protein Tracker', size: 150, top: 190, sub: 'Shots, protein and strength in one plan.' }) +
       phone(p) +
       callout({ name: 'today', region: { x: 16, y: 140, w: 370, h: 91 }, zoom: 1.12, onPhone: p, dx: -70, dy: -10, rotate: -2 }) +
-      callout({ name: 'today', region: { x: 16, y: 518, w: 370, h: 84 }, zoom: 1.12, onPhone: p, dx: 70, dy: 10, rotate: 2 })
+      callout({ name: 'today', region: { x: 16, y: 516, w: 370, h: 82 }, zoom: 1.12, onPhone: p, dx: 70, dy: 10, rotate: 2 })
     );
   },
   '02': () => {
-    const p = { name: 'scan', k: K, x: centre(), y: PY };
+    // The list hides the capture's status bar, and the slide ends above its Dose card (1.1.0 wording).
+    const p = { name: 'meds', k: K, x: centre(), y: 1414 };
     return (
-      textBlock({ eyebrow: 'Snap any meal', ico: 'Camera', line1: 'Eat less.', line2: 'Hit your protein.', sub: 'Point your camera at a meal to see its protein, and how close you are to today’s goal.' }) +
-      phone(p) +
-      callout({ name: 'scan', region: { x: 14, y: 536, w: 374, h: 80 }, zoom: 1.2, onPhone: p }) +
-      callout({ name: 'scan', region: { x: 14, y: 618, w: 374, h: 84 }, zoom: 1.12, onPhone: p, dy: 70 })
+      textBlock({ eyebrow: 'Shot and pill tracker', ico: 'Syringe', line1: 'Works with', line2: 'any GLP-1.', sub: 'Weekly shots or daily pills, with your doses and shot day in one place.' }) +
+      medList({ x: 100, y: 860, w: W - 200, row: 172 }) +
+      phone(p)
     );
   },
   '03': () => {
-    const p = { name: 'strength-plan', k: K, x: centre(60), y: PY };
+    const p = { name: 'strength-plan', k: K, x: centre(-60), y: PY };
     return (
-      textBlock({ eyebrow: 'Strength plans', ico: 'Barbell', line1: 'Workouts that', line2: 'protect muscle.', sub: 'Short guided sessions for home or the gym, at your level.' }) +
+      textBlock({ eyebrow: 'Strength plans', ico: 'Barbell', line1: 'Help protect', line2: 'your muscle.', sub: 'Short strength workouts for home or the gym, and a daily protein goal.' }) +
       phone(p) +
-      callout({ name: 'today', region: { x: 16, y: 518, w: 370, h: 84 }, zoom: 1.12, onPhone: p, centre: { x: 590, y: 2420 }, rotate: -2 })
+      // Today's protein ring, as a round lens.
+      callout({ name: 'today', region: { x: 71, y: 221, w: 261, h: 261 }, zoom: 0.78, onPhone: p, centre: { x: 1035, y: 2560 }, radius: 999 })
     );
   },
   '04': () => {
+    const p = { name: 'scan', k: K, x: centre(), y: PY };
+    return (
+      textBlock({ eyebrow: 'Snap any meal', ico: 'Camera', line1: 'See the protein', line2: 'in any meal.', sub: 'Point your camera at a meal to see its protein, and how close you are to today’s goal.' }) +
+      phone(p) +
+      callout({ name: 'scan', region: { x: 14, y: 536, w: 374, h: 82 }, zoom: 1.2, onPhone: p }) +
+      callout({ name: 'scan', region: { x: 14, y: 619, w: 374, h: 84 }, zoom: 1.12, onPhone: p, dy: 70 })
+    );
+  },
+  '05': () => {
     const p = { name: 'muscle-check', k: K, x: centre(), y: PY };
     return (
       textBlock({ eyebrow: 'Monthly muscle check', ico: 'TrendUp', line1: 'Track strength,', line2: 'not just weight.', sub: 'A 3-minute check of chair stands, push-ups and waist, next to your weight.' }) +
       phone(p) +
       callout({ name: 'muscle-check', region: { x: 16, y: 253, w: 370, h: 262 }, zoom: 1.08, onPhone: p, dx: -30, dy: 40, rotate: -1.5 })
-    );
-  },
-  '05': () => {
-    const p = { name: 'recent-shots', k: K, x: centre(), y: PY };
-    return (
-      textBlock({ eyebrow: 'Shot log', ico: 'Syringe', line1: 'Never guess', line2: 'your next site.', sub: 'Log each dose in a tap. Keep suggests where to inject next.' }) +
-      phone(p) +
-      callout({ name: 'recent-shots', region: { x: 16, y: 238, w: 370, h: 268 }, zoom: 1.1, onPhone: p, dx: 20, dy: 20, rotate: 1.5 })
     );
   },
   '06': () => {
