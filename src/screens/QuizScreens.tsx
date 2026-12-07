@@ -670,8 +670,8 @@ export function HeardFromScreen({ navigation }: P<'HeardFrom'>) {
     // Analytics only learns the channel; anything typed stays with the account and RevenueCat.
     track('heard_from', { source: answer });
     if (answer !== 'skipped') {
-      const { mediaSource, answer: words } = heardFromAttribution(answer, typed);
-      tagHeardFrom(mediaSource, words).catch(() => {});
+      const { channel, answer: words } = heardFromAttribution(answer, typed);
+      tagHeardFrom(channel, words).catch(() => {});
     }
     navigation.replace('Reveal');
   };

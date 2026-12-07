@@ -229,17 +229,17 @@ export async function clearPurchasesEmail(): Promise<void> {
 }
 
 /**
- * Puts where the customer heard about Keep on their RevenueCat record: the channel as the media
- * source and the answer in their own words. Best-effort. The report by channel comes from the
- * backup (keep-ops/heard-from.sh), since RevenueCat's charts don't split by media source.
+ * Puts where the customer heard about Keep on their RevenueCat record, as two plain attributes: the
+ * answer in their own words (`heard_from`) and its channel (`heard_from_channel`). Never as
+ * RevenueCat's media source: its Apple Ads integration fills that in, and a value the app set first
+ * could get in the way. Best-effort. The report by channel comes from the backup (keep-ops/heard-from.sh).
  */
-export async function tagHeardFrom(mediaSource: string, answer: string): Promise<void> {
+export async function tagHeardFrom(channel: string, answer: string): Promise<void> {
   const rc = Purchases;
   if (!rc) return;
   await ready;
   try {
-    await rc.setMediaSource(mediaSource);
-    await rc.setAttributes({ heard_from: answer });
+    await rc.setAttributes({ heard_from: answer, heard_from_channel: channel });
   } catch {
     // Onboarding never waits on attribution.
   }

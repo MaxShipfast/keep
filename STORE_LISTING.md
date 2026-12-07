@@ -417,7 +417,8 @@ Thank you.
 
 The question sits between creating the account and seeing the plan. The answer goes into the
 account's cloud backup (`profile.heardFrom`, plus `heardFromOther` for typed text) and onto the
-RevenueCat customer (`$mediaSource` and a `heard_from` attribute). So before submitting that build:
+RevenueCat customer (`heard_from` and `heard_from_channel` attributes; not the media source, which
+RevenueCat's Apple Ads integration fills in). So before submitting that build:
 
 - **App Privacy:** add Other Data → **Other Data Types**, purpose **Analytics**, **linked** to the
   user, **not** used for tracking.

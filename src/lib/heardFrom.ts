@@ -19,7 +19,7 @@ export type HeardFromOption = {
   key: HeardFromKey;
   /** What the row says. */
   label: string;
-  /** The channel as it goes on the RevenueCat customer record (its media source attribute). */
+  /** The channel as it goes on the RevenueCat customer record (the `heard_from_channel` attribute). */
   source: string;
 };
 
@@ -62,8 +62,8 @@ export function cleanOther(text: string): string | null {
   return t || null;
 }
 
-/** What RevenueCat gets: the channel for its charts, and the answer in the person's own words. */
-export function heardFromAttribution(key: HeardFromKey, other: string | null): { mediaSource: string; answer: string } {
+/** What RevenueCat gets: the channel, and the answer in the person's own words. */
+export function heardFromAttribution(key: HeardFromKey, other: string | null): { channel: string; answer: string } {
   const option = HEARD_FROM.find((o) => o.key === key) ?? OTHER;
-  return { mediaSource: option.source, answer: option === OTHER && other ? other : option.label };
+  return { channel: option.source, answer: option === OTHER && other ? other : option.label };
 }
